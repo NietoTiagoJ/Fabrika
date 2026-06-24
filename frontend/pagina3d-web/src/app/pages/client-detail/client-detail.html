@@ -1,0 +1,425 @@
+@if (loading) {
+  <p class="loading">Cargando cliente...</p>
+} @else if (client) {
+
+<div class="client-profile-page">
+
+  <header class="profile-header">
+    <div>
+      <div class="breadcrumb">
+        <a routerLink="/clients">Clientes</a>
+        <span>›</span>
+        <span>{{ clientName() }}</span>
+      </div>
+
+      <div class="title-row">
+        <h1>{{ clientName() }}</h1>
+
+        <span class="status-badge" [class.inactive]="!client.active">
+          {{ client.active ? 'Cliente activo' : 'Cliente inactivo' }}
+        </span>
+
+        <span class="star">☆</span>
+      </div>
+
+      <p>
+        Cliente desde {{ date(client.created_at) }} · ID: CLI-{{ client.id }}
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn secondary" type="button" (click)="editMode = !editMode">
+        ✎ Editar
+      </button>
+
+      <button class="btn secondary" type="button">
+        Más acciones⌄
+      </button>
+
+      <a class="btn primary" routerLink="/quotes">
+        + Nuevo presupuesto / pedido
+      </a>
+    </div>
+  </header>
+
+  <section class="top-grid">
+
+    <div class="main-summary-card">
+      <div class="client-identity">
+        <div class="avatar">{{ initials() }}</div>
+
+        <div class="contact-lines">
+          <p>
+            <span>♙</span>
+            <strong>{{ client.full_name_display || '-' }}</strong>
+          </p>
+
+          <small>Contacto principal</small>
+
+          <p>
+            <span>✉</span>
+            {{ client.email || '-' }}
+          </p>
+
+          <p>
+            <span>☎</span>
+            {{ client.phone || '-' }}
+          </p>
+
+          <p>
+            <span>⌖</span>
+            {{ client.city || '-' }}, {{ client.province || '-' }}
+          </p>
+
+          <a class="maps-link">Ver en Google Maps</a>
+        </div>
+      </div>
+
+      <div class="summary-metric">
+        <div class="icon purple">💰</div>
+        <small>Facturación total</small>
+        <strong>{{ money(client.summary.total_billed) }}</strong>
+        <span>Total histórico</span>
+      </div>
+
+      <div class="summary-metric">
+        <div class="icon blue">💼</div>
+        <small>Pedidos totales</small>
+        <strong>{{ client.summary.total_orders }}</strong>
+        <span>{{ client.summary.active_orders }} activos</span>
+      </div>
+
+      <div class="summary-metric">
+        <div class="icon green">📋</div>
+        <small>Presupuestos</small>
+        <strong>{{ client.summary.total_quotes }}</strong>
+        <span>{{ client.summary.conversion_rate }}% conversión</span>
+      </div>
+
+      <div class="summary-metric">
+        <div class="icon orange">🔥</div>
+        <small>Deuda actual</small>
+        <strong>{{ money(client.summary.total_pending) }}</strong>
+        <span class="danger-text">Pendiente: {{ money(client.summary.total_pending) }}</span>
+      </div>
+    </div>
+
+    <aside class="account-card">
+      <div class="card-head">
+        <h3>Estado de cuenta</h3>
+        <a>Ver detalle</a>
+      </div>
+
+      <div class="account-row">
+        <span>Saldo actual</span>
+        <strong>{{ money(client.summary.total_pending) }}</strong>
+      </div>
+
+      <div class="account-row danger">
+        <span>Vencido</span>
+        <strong>{{ money(0) }}</strong>
+      </div>
+
+      <div class="account-row">
+        <span>Por vencer</span>
+        <strong>{{ money(client.summary.total_pending) }}</strong>
+      </div>
+
+      <hr />
+
+      <div class="account-row">
+        <span>Límite de crédito</span>
+        <strong>{{ money(0) }}</strong>
+      </div>
+
+      <div class="account-row success">
+        <span>Disponible</span>
+        <strong>{{ money(0) }}</strong>
+      </div>
+    </aside>
+
+  </section>
+
+  <nav class="tabs">
+    <button class="active">▣ Resumen</button>
+    <button>▣ Pedidos</button>
+    <button>▣ Presupuestos</button>
+    <button>▣ Facturación</button>
+    <button>▣ Pagos</button>
+    <button>▣ Archivos</button>
+    <button>▣ Notas</button>
+    <button>▣ Actividad</button>
+  </nav>
+
+  @if (editMode) {
+    <form class="edit-card" (ngSubmit)="saveChanges()">
+      <div class="card-head">
+        <h3>Editar cliente</h3>
+      </div>
+
+      <div class="edit-grid">
+        <label>Nombre
+          <input name="first_name" [(ngModel)]="formClient.first_name" />
+        </label>
+
+        <label>Apellido
+          <input name="last_name" [(ngModel)]="formClient.last_name" />
+        </label>
+
+        <label>Empresa
+          <input name="business_name" [(ngModel)]="formClient.business_name" />
+        </label>
+
+        <label>DNI / CUIT
+          <input name="dni_cuit" [(ngModel)]="formClient.dni_cuit" />
+        </label>
+
+        <label>Email
+          <input name="email" [(ngModel)]="formClient.email" />
+        </label>
+
+        <label>Teléfono
+          <input name="phone" [(ngModel)]="formClient.phone" />
+        </label>
+
+        <label>Instagram
+          <input name="instagram" [(ngModel)]="formClient.instagram" />
+        </label>
+
+        <label>Dirección
+          <input name="address" [(ngModel)]="formClient.address" />
+        </label>
+
+        <label>Ciudad
+          <input name="city" [(ngModel)]="formClient.city" />
+        </label>
+
+        <label>Provincia
+          <input name="province" [(ngModel)]="formClient.province" />
+        </label>
+
+        <label>Tipo de cliente
+          <select name="client_type" [(ngModel)]="formClient.client_type">
+            <option value="cash">Contado</option>
+            <option value="account">Cuenta corriente</option>
+            <option value="consignment">Consignación</option>
+            <option value="reseller">Revendedor</option>
+          </select>
+        </label>
+
+        <label class="checkbox">
+          <input type="checkbox" name="active" [(ngModel)]="formClient.active" />
+          Cliente activo
+        </label>
+      </div>
+
+      <textarea
+        name="notes"
+        placeholder="Notas internas"
+        [(ngModel)]="formClient.notes">
+      </textarea>
+
+      <div class="form-actions">
+        <button class="btn secondary" type="button" (click)="editMode = false">
+          Cancelar
+        </button>
+
+        <button class="btn primary" type="submit">
+          Guardar cliente
+        </button>
+      </div>
+    </form>
+  }
+
+  <main class="content-layout">
+
+    <section class="left-content">
+
+      <div class="two-col">
+
+        <section class="panel">
+          <div class="card-head">
+            <h3>Información comercial</h3>
+            <button class="mini-btn">Editar</button>
+          </div>
+
+          <div class="commercial-grid">
+            <div>
+              <small>Condición de pago</small>
+              <strong>{{ client.client_type }}</strong>
+            </div>
+
+            <div>
+              <small>Lista de precios</small>
+              <strong>Lista general</strong>
+            </div>
+
+            <div>
+              <small>Cliente</small>
+              <strong>{{ client.full_name_display || '-' }}</strong>
+            </div>
+
+            <div>
+              <small>Categoría</small>
+              <strong>{{ client.business_name ? 'Empresa' : 'Particular' }}</strong>
+            </div>
+
+            <div>
+              <small>CUIT / DNI</small>
+              <strong>{{ client.dni_cuit || '-' }}</strong>
+            </div>
+
+            <div>
+              <small>ID interno</small>
+              <strong>CLI-{{ client.id }}</strong>
+            </div>
+
+            <div>
+              <small>Dirección</small>
+              <strong>{{ client.address || '-' }}</strong>
+            </div>
+
+            <div>
+              <small>Localidad</small>
+              <strong>{{ client.city || '-' }}, {{ client.province || '-' }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="card-head">
+            <h3>Últimos pedidos</h3>
+            <a routerLink="/orders">Ver todos</a>
+          </div>
+
+          @if (client.orders.length > 0) {
+            <div class="simple-list">
+              @for (order of client.orders; track order.id) {
+                <div class="list-line">
+                  <strong>{{ order.order_number }}</strong>
+                  <span>{{ date(order.created_at) }}</span>
+                  <em>{{ order.status }}</em>
+                  <b>{{ money(order.final_price) }}</b>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="empty">Este cliente todavía no tiene pedidos.</p>
+          }
+        </section>
+
+      </div>
+
+      <div class="two-col">
+
+        <section class="panel">
+          <div class="card-head">
+            <h3>Últimos presupuestos</h3>
+            <a routerLink="/quotes">Ver todos</a>
+          </div>
+
+          @if (client.quotes.length > 0) {
+            <div class="simple-list">
+              @for (quote of client.quotes; track quote.id) {
+                <div class="list-line">
+                  <strong>{{ quote.quote_number }}</strong>
+                  <span>{{ date(quote.created_at) }}</span>
+                  <em>{{ quote.status }}</em>
+                  <b>{{ money(quote.final_price) }}</b>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="empty">Este cliente todavía no tiene presupuestos.</p>
+          }
+        </section>
+
+        <section class="panel">
+          <div class="card-head">
+            <h3>Facturación</h3>
+            <button class="mini-btn">Este año⌄</button>
+          </div>
+
+          <div class="chart-placeholder">
+            <div></div>
+          </div>
+
+          <div class="billing-summary">
+            <div>
+              <small>Total</small>
+              <strong>{{ money(client.summary.total_billed) }}</strong>
+            </div>
+
+            <div>
+              <small>Ganancia real</small>
+              <strong>{{ money(client.summary.total_real_profit) }}</strong>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <section class="panel files-panel">
+        <div class="card-head">
+          <h3>Archivos recientes</h3>
+          <a>Ver todos</a>
+        </div>
+
+        <div class="file-grid">
+          <div class="file-card">
+            <span>STL</span>
+            <strong>Sin archivos vinculados</strong>
+            <small>Próximamente</small>
+          </div>
+        </div>
+      </section>
+
+    </section>
+
+    <aside class="right-column">
+
+      <section class="panel note-box">
+        <div class="card-head">
+          <h3>Notas destacadas</h3>
+          <button class="mini-btn">Editar</button>
+        </div>
+
+        <div class="highlight-note">
+          <strong>★ Nota interna</strong>
+          <p>{{ client.notes || 'Sin observaciones registradas.' }}</p>
+        </div>
+      </section>
+
+      <section class="panel contacts-box">
+        <div class="card-head">
+          <h3>Contactos adicionales</h3>
+          <a>Ver todos</a>
+        </div>
+
+        <div class="contact-mini">
+          <div class="mini-avatar">{{ initials() }}</div>
+          <div>
+            <strong>{{ client.full_name_display || clientName() }}</strong>
+            <small>Contacto principal</small>
+            <span>{{ client.email || '-' }}</span>
+            <span>{{ client.phone || '-' }}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel quick-actions">
+        <h3>Acciones rápidas</h3>
+
+        <a routerLink="/quotes">▣ Nuevo presupuesto / pedido <span>›</span></a>
+        <a>▣ Registrar pago <span>›</span></a>
+        <a>✉ Enviar email <span>›</span></a>
+        <a>▣ Agregar nota <span>›</span></a>
+      </section>
+
+    </aside>
+
+  </main>
+
+</div>
+
+}

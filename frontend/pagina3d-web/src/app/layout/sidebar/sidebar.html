@@ -1,0 +1,160 @@
+<aside class="sidebar">
+
+  <div class="brand">
+    <div class="brand-icon">◇</div>
+
+    <div>
+      <h2>Pagina3D</h2>
+      <span>3D Production Suite</span>
+    </div>
+  </div>
+
+  <nav class="nav">
+
+    <a
+      routerLink="/dashboard"
+      routerLinkActive="active"
+    >
+      <span>⌂</span>
+      <strong>Inicio</strong>
+    </a>
+
+    <a
+      routerLink="/orders"
+      routerLinkActive="active"
+    >
+      <span>▣</span>
+      <strong>Pedidos</strong>
+    </a>
+
+    <a
+      routerLink="/quotes"
+      routerLinkActive="active"
+    >
+      <span>▤</span>
+      <strong>Presupuestos</strong>
+    </a>
+
+    <a
+      routerLink="/production"
+      routerLinkActive="active"
+    >
+      <span>⚙</span>
+      <strong>Producción</strong>
+    </a>
+
+    <a
+      routerLink="/materials"
+      routerLinkActive="active"
+    >
+      <span>▥</span>
+      <strong>Inventario</strong>
+    </a>
+
+    <a
+      routerLink="/finance"
+      routerLinkActive="active"
+    >
+      <span>↗</span>
+      <strong>Finanzas</strong>
+    </a>
+
+    <a
+      routerLink="/calendar"
+      routerLinkActive="active"
+    >
+      <span>□</span>
+      <strong>Calendario</strong>
+    </a>
+
+    <a
+      routerLink="/clients"
+      routerLinkActive="active"
+    >
+      <span>◎</span>
+      <strong>Clientes</strong>
+    </a>
+
+    <a
+      routerLink="/employees"
+      routerLinkActive="active"
+    >
+      <span>♙</span>
+      <strong>Empleados</strong>
+    </a>
+
+    <a
+      routerLink="/reports"
+      routerLinkActive="active"
+    >
+      <span>▧</span>
+      <strong>Reportes</strong>
+    </a>
+
+    <a
+      routerLink="/settings"
+      routerLinkActive="active"
+    >
+      <span>⚙</span>
+      <strong>Configuración</strong>
+    </a>
+
+  </nav>
+
+  <section class="quick-actions">
+
+    <div class="quick-header">
+      <span>⚡</span>
+      <h3>Acciones rápidas</h3>
+    </div>
+
+    <button
+      type="button"
+      (click)="goToNewQuote()"
+    >
+      <span>＋</span>
+      Nuevo presupuesto
+    </button>
+
+    <button
+      type="button"
+      (click)="goToNewOrder()"
+    >
+      <span>＋</span>
+      Nuevo pedido
+    </button>
+
+    <button
+      type="button"
+      (click)="goToRegisterSale()"
+    >
+      <span>＋</span>
+      Registrar venta
+    </button>
+
+    <button
+      type="button"
+      (click)="goToRegisterExpense()"
+    >
+      <span>＋</span>
+      Registrar gasto
+    </button>
+
+  </section>
+
+  <div class="profile">
+
+    <div class="profile-avatar">
+      A
+    </div>
+
+    <div class="profile-info">
+      <strong>Administrador</strong>
+      <span>Dueño</span>
+    </div>
+
+    <span class="profile-arrow">⌄</span>
+
+  </div>
+
+</aside>

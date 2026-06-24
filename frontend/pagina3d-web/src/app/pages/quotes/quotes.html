@@ -1,0 +1,1015 @@
+<section class="quotes-page">
+
+  @if (showForm) {
+
+    <section class="quote-create-page">
+
+      <header class="quotes-header">
+        <div>
+          <span class="eyebrow">
+            {{ documentType === 'quote' ? 'Nuevo presupuesto' : 'Pedido confirmado' }}
+          </span>
+
+          <h1>Nuevo presupuesto / pedido</h1>
+          <p>
+            Cargá cliente, archivo, producción, costos, precio final y condiciones comerciales.
+          </p>
+        </div>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            class="secondary-button"
+            (click)="cancelCreate()"
+          >
+            Cancelar
+          </button>
+
+          <button
+            type="button"
+            class="primary-button"
+            [disabled]="saving"
+            (click)="createDocument()"
+          >
+            {{ saving ? 'Guardando...' : (documentType === 'quote' ? 'Guardar presupuesto' : 'Crear pedido') }}
+          </button>
+        </div>
+      </header>
+
+      @if (formError) {
+        <div class="state-card error">
+          {{ formError }}
+        </div>
+      }
+
+      <section class="document-toggle">
+        <button
+          type="button"
+          [class.active]="documentType === 'quote'"
+          (click)="documentType = 'quote'"
+        >
+          Presupuesto
+          <small>Para enviar al cliente</small>
+        </button>
+
+        <button
+          type="button"
+          [class.active]="documentType === 'order'"
+          (click)="documentType = 'order'"
+        >
+          Pedido confirmado
+          <small>Entra directo al flujo operativo</small>
+        </button>
+      </section>
+
+      <main class="quote-create-layout">
+
+        <section class="quote-form-column">
+
+          <article class="form-section">
+            <div class="form-section-head">
+              <span>1</span>
+              <div>
+                <h2>Cliente</h2>
+                <p>Quién solicita el trabajo y qué condiciones comerciales aplica.</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <label class="wide">
+                <span>Cliente *</span>
+                <select
+                  name="client"
+                  [(ngModel)]="form.client"
+                  (ngModelChange)="onClientChange()"
+                >
+                  <option [ngValue]="null">Seleccionar cliente</option>
+
+                  @for (client of clients; track trackClientOption($index, client)) {
+                    <option [ngValue]="client.id">
+                      {{ client.business_name || (client.first_name + ' ' + client.last_name) }}
+                    </option>
+                  }
+                </select>
+              </label>
+            </div>
+
+            @if (selectedClientOption) {
+              <div class="selected-info">
+                <div class="selected-avatar">
+                  {{ getClientInitials(selectedClientOption.business_name || (selectedClientOption.first_name + ' ' + selectedClientOption.last_name)) }}
+                </div>
+
+                <div>
+                  <strong>
+                    {{ selectedClientOption.business_name || (selectedClientOption.first_name + ' ' + selectedClientOption.last_name) }}
+                  </strong>
+                  <span>
+                    {{ selectedClientOption.email || 'Sin email' }} · {{ selectedClientOption.phone || 'Sin teléfono' }}
+                  </span>
+                </div>
+              </div>
+            }
+          </article>
+
+          <article class="form-section">
+            <div class="form-section-head">
+              <span>2</span>
+              <div>
+                <h2>Trabajo y producción</h2>
+                <p>Archivo, material, impresora, cantidad, peso y tiempo estimado.</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+
+              <label class="wide">
+                <span>Archivo / proyecto</span>
+                <select
+                  name="file"
+                  [(ngModel)]="form.file"
+                >
+                  <option [ngValue]="null">Sin archivo asociado</option>
+
+                  @for (file of files; track trackFileOption($index, file)) {
+                    <option [ngValue]="file.id">
+                      {{ file.name }}
+                    </option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Material *</span>
+                <select
+                  name="material"
+                  [(ngModel)]="form.material"
+                >
+                  <option [ngValue]="null">Seleccionar material</option>
+
+                  @for (material of materials; track trackMaterialOption($index, material)) {
+                    <option [ngValue]="material.id">
+                      {{ material.name }} {{ material.color ? '· ' + material.color : '' }}
+                    </option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Impresora *</span>
+                <select
+                  name="printer"
+                  [(ngModel)]="form.printer"
+                >
+                  <option [ngValue]="null">Seleccionar impresora</option>
+
+                  @for (printer of printers; track trackPrinterOption($index, printer)) {
+                    <option [ngValue]="printer.id">
+                      {{ printer.name }} · {{ printer.status }}
+                    </option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Cantidad *</span>
+                <input
+                  type="number"
+                  name="quantity"
+                  min="1"
+                  [(ngModel)]="form.quantity"
+                />
+              </label>
+
+              <label>
+                <span>Peso por unidad / total según cálculo (g)</span>
+                <input
+                  type="number"
+                  name="weight_g"
+                  min="0"
+                  [(ngModel)]="form.weight_g"
+                />
+              </label>
+
+              <label>
+                <span>Tiempo impresión por unidad (h)</span>
+                <input
+                  type="number"
+                  name="print_time_h"
+                  min="0"
+                  step="0.1"
+                  [(ngModel)]="form.print_time_h"
+                />
+              </label>
+
+              <label>
+                <span>Mano de obra (h)</span>
+                <input
+                  type="number"
+                  name="labor_time_h"
+                  min="0"
+                  step="0.1"
+                  [(ngModel)]="form.labor_time_h"
+                />
+              </label>
+
+            </div>
+
+            <div class="production-preview-grid">
+
+              @if (selectedMaterialOption) {
+                <article>
+                  <span>Material seleccionado</span>
+                  <strong>{{ selectedMaterialOption.name }}</strong>
+                  <small>
+                    {{ selectedMaterialOption.color || 'Sin color' }} · Stock:
+                    {{ selectedMaterialOption.current_quantity }} g
+                  </small>
+                </article>
+              }
+
+              @if (selectedPrinterOption) {
+                <article>
+                  <span>Impresora seleccionada</span>
+                  <strong>{{ selectedPrinterOption.name }}</strong>
+                  <small>
+                    Máquina/h: {{ money(selectedPrinterOption.machine_cost_per_hour) }}
+                  </small>
+                </article>
+              }
+
+              @if (selectedFileOption) {
+                <article>
+                  <span>Archivo asociado</span>
+                  <strong>{{ selectedFileOption.name }}</strong>
+                  <small>Proyecto cargado desde biblioteca</small>
+                </article>
+              }
+
+            </div>
+          </article>
+
+          <article class="form-section">
+            <div class="form-section-head">
+              <span>3</span>
+              <div>
+                <h2>Precio y condiciones</h2>
+                <p>Definí cómo se calcula el precio final y si se requiere seña.</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+
+              <label>
+                <span>Método de precio</span>
+                <select
+                  name="pricing_method"
+                  [(ngModel)]="form.pricing_method"
+                >
+                  <option value="margin">Margen</option>
+                  <option value="multiplier">Multiplicador</option>
+                  <option value="manual">Manual</option>
+                </select>
+              </label>
+
+              @if (form.pricing_method === 'margin') {
+                <label>
+                  <span>Margen %</span>
+                  <input
+                    type="number"
+                    name="margin_percent"
+                    min="0"
+                    [(ngModel)]="form.margin_percent"
+                  />
+                </label>
+              }
+
+              @if (form.pricing_method === 'multiplier') {
+                <label>
+                  <span>Preset multiplicador</span>
+                  <select
+                    name="multiplier_preset"
+                    [(ngModel)]="form.multiplier_preset"
+                    (ngModelChange)="onMultiplierPresetChange()"
+                  >
+                    <option value="normal">Normal x5</option>
+                    <option value="wholesale">Mayorista x3</option>
+                    <option value="keychain">Llavero x2</option>
+                    <option value="custom">Personalizado</option>
+                  </select>
+                </label>
+
+                <label>
+                  <span>Multiplicador</span>
+                  <input
+                    type="number"
+                    name="cost_multiplier"
+                    min="0"
+                    step="0.1"
+                    [disabled]="form.multiplier_preset !== 'custom'"
+                    [(ngModel)]="form.cost_multiplier"
+                  />
+                </label>
+              }
+
+              @if (form.pricing_method === 'manual') {
+                <label>
+                  <span>Precio final manual</span>
+                  <input
+                    type="number"
+                    name="manual_price"
+                    min="0"
+                    [(ngModel)]="form.manual_price"
+                  />
+                </label>
+              }
+
+              <label>
+                <span>Packaging</span>
+                <input
+                  type="number"
+                  name="packaging_cost"
+                  min="0"
+                  [(ngModel)]="form.packaging_cost"
+                />
+              </label>
+
+              <label>
+                <span>Costos extra</span>
+                <input
+                  type="number"
+                  name="extra_cost"
+                  min="0"
+                  [(ngModel)]="form.extra_cost"
+                />
+              </label>
+
+              <label>
+                <span>Seña requerida</span>
+                <input
+                  type="number"
+                  name="deposit_required"
+                  min="0"
+                  [(ngModel)]="form.deposit_required"
+                />
+              </label>
+
+              <div class="inline-action">
+                <span>Seña sugerida</span>
+                <strong>{{ money(getSuggestedDeposit()) }}</strong>
+                <button
+                  type="button"
+                  (click)="useSuggestedDeposit()"
+                >
+                  Usar sugerida
+                </button>
+              </div>
+
+            </div>
+          </article>
+
+          <article class="form-section">
+            <div class="form-section-head">
+              <span>4</span>
+              <div>
+                <h2>Notas</h2>
+                <p>Separá lo visible para el cliente de lo interno del taller.</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <label class="wide">
+                <span>Notas visibles para el cliente</span>
+                <textarea
+                  name="notes"
+                  placeholder="Ej: validez del presupuesto, condiciones de entrega, aclaraciones del diseño..."
+                  [(ngModel)]="form.notes">
+                </textarea>
+              </label>
+
+              <label class="wide">
+                <span>Notas internas</span>
+                <textarea
+                  name="internal_notes"
+                  placeholder="Ej: dudas técnicas, color real usado, proveedor, observaciones internas..."
+                  [(ngModel)]="form.internal_notes">
+                </textarea>
+              </label>
+            </div>
+          </article>
+
+        </section>
+
+        <aside class="quote-summary-panel">
+
+          <article class="quote-detail-card sticky-card">
+
+            <div class="detail-header">
+              <div>
+                <span>Resumen</span>
+                <h2>Resultado estimado</h2>
+              </div>
+            </div>
+
+            <div class="price-hero">
+              <span>Precio final</span>
+              <strong>{{ money(getEstimatedFinalPrice()) }}</strong>
+              <small>
+                Ganancia estimada: {{ money(getEstimatedProfit()) }}
+              </small>
+            </div>
+
+            <div class="detail-section">
+              <h3>Costos estimados</h3>
+
+              <div class="detail-row">
+                <span>Material</span>
+                <strong>{{ money(getEstimatedMaterialCost()) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Máquina</span>
+                <strong>{{ money(getEstimatedMachineCost()) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Mantenimiento</span>
+                <strong>{{ money(getEstimatedMaintenanceCost()) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Mano de obra</span>
+                <strong>{{ money(getEstimatedLaborCost()) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Packaging</span>
+                <strong>{{ money(form.packaging_cost) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Extras</span>
+                <strong>{{ money(form.extra_cost) }}</strong>
+              </div>
+
+              <div class="detail-total">
+                <span>Costo total</span>
+                <strong>{{ money(getEstimatedTotalCost()) }}</strong>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Rentabilidad</h3>
+
+              <div class="detail-row">
+                <span>Ganancia</span>
+                <strong>{{ money(getEstimatedProfit()) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Margen real</span>
+                <strong>{{ percent(getRealMarginPercent()) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Seña requerida</span>
+                <strong>{{ money(form.deposit_required) }}</strong>
+              </div>
+            </div>
+
+            <div class="detail-actions">
+              <button
+                type="button"
+                class="primary-button full"
+                [disabled]="saving"
+                (click)="createDocument()"
+              >
+                {{ saving ? 'Guardando...' : (documentType === 'quote' ? 'Guardar presupuesto' : 'Crear pedido') }}
+              </button>
+            </div>
+
+          </article>
+
+        </aside>
+
+      </main>
+
+    </section>
+
+  } @else {
+
+    <header class="quotes-header">
+      <div>
+        <span class="eyebrow">Comercial</span>
+        <h1>Presupuestos</h1>
+        <p>
+          Seguimiento comercial, pipeline abierto, vencimientos y conversión a pedidos.
+        </p>
+      </div>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          class="secondary-button"
+          (click)="reload()"
+        >
+          Actualizar
+        </button>
+
+        <button
+          type="button"
+          class="primary-button"
+          (click)="openCreateForm('quote')"
+        >
+          + Nuevo presupuesto
+        </button>
+      </div>
+    </header>
+
+    @if (successMessage) {
+      <div class="state-card success">
+        {{ successMessage }}
+      </div>
+    }
+
+    @if (error) {
+      <div class="state-card error">
+        {{ error }}
+      </div>
+    }
+
+    <section class="summary-grid">
+
+      @for (kpi of kpis; track trackKpi($index, kpi)) {
+        <article
+          class="summary-card"
+          [ngClass]="getHealthClass(kpi.tone)"
+        >
+          <div>
+            <span>{{ kpi.label }}</span>
+            <strong>{{ kpi.value }}</strong>
+            <small>{{ kpi.helper }}</small>
+          </div>
+
+          <i>
+            @if (kpi.tone === 'success') {
+              ✓
+            } @else if (kpi.tone === 'danger') {
+              !
+            } @else if (kpi.tone === 'purple') {
+              ◷
+            } @else {
+              $
+            }
+          </i>
+        </article>
+      }
+
+    </section>
+
+    @if (loading) {
+
+      <div class="state-card">
+        Cargando presupuestos...
+      </div>
+
+    } @else {
+
+      <section class="main-layout">
+
+        <div class="left-column">
+
+          <section class="filters-card">
+
+            <div class="search-box">
+              <input
+                type="text"
+                placeholder="Buscar por número, cliente, trabajo, material, impresora o estado..."
+                [(ngModel)]="searchTerm"
+              />
+              <span>⌕</span>
+            </div>
+
+            <label>
+              <span>Estado</span>
+              <select [(ngModel)]="statusFilter">
+                <option value="all">Todos</option>
+                <option value="pending">Pendientes</option>
+                <option value="draft">Borrador</option>
+                <option value="sent">Enviado</option>
+                <option value="approved">Aprobado</option>
+                <option value="rejected">Rechazado</option>
+                <option value="converted">Convertido</option>
+                <option value="expired">Vencidos</option>
+                <option value="closing_soon">Por vencer</option>
+              </select>
+            </label>
+
+            <label>
+              <span>Cliente</span>
+              <select [(ngModel)]="clientFilter">
+                <option value="all">Todos</option>
+
+                @for (client of getClientsFromQuotes(); track trackClient($index, client)) {
+                  <option [value]="client">
+                    {{ client }}
+                  </option>
+                }
+              </select>
+            </label>
+
+            <button
+              type="button"
+              class="filter-button"
+              (click)="clearFilters()"
+            >
+              Limpiar
+            </button>
+
+            <button
+              type="button"
+              class="export-button"
+              (click)="exportQuotes()"
+            >
+              Exportar
+            </button>
+
+          </section>
+
+          <article class="quotes-table-card">
+
+            <div class="tabs">
+              @for (tab of tabItems; track trackTab($index, tab)) {
+                <button
+                  type="button"
+                  [class.active]="statusFilter === tab.key"
+                  (click)="setStatusFilter(tab.key)"
+                >
+                  {{ tab.label }}
+                  <b>{{ tab.count }}</b>
+                </button>
+              }
+            </div>
+
+            <div class="quotes-list">
+
+              @for (quote of filteredQuotes; track trackQuote($index, quote)) {
+                <article
+                  class="quote-row"
+                  [class.selected-row]="selectedQuote?.id === quote.id"
+                  [ngClass]="getHealthClass(getQuoteHealth(quote))"
+                  (click)="selectQuote(quote)"
+                >
+
+                  <div class="quote-main-cell">
+                    <div class="quote-number">
+                      <strong>{{ quote.quote_number }}</strong>
+                      <span>{{ getQuoteExpirationLabel(quote) }}</span>
+                    </div>
+
+                    <div class="quote-client">
+                      <div class="avatar">
+                        {{ getClientInitials(getQuoteClientName(quote)) }}
+                      </div>
+
+                      <div>
+                        <strong>{{ getQuoteClientName(quote) }}</strong>
+                        <small>{{ getQuoteMainLabel(quote) }}</small>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="quote-meta">
+                    <span>Trabajo</span>
+                    <strong>{{ getQuoteMainLabel(quote) }}</strong>
+                    <small>{{ getQuoteSubtitle(quote) }}</small>
+                  </div>
+
+                  <div class="quote-meta">
+                    <span>Fechas</span>
+                    <strong>{{ formatDate(quote.created_at) }}</strong>
+                    <small>Vence: {{ formatDate(quote.valid_until) }}</small>
+                  </div>
+
+                  <div class="quote-status-cell">
+                    <span
+                      class="status-badge"
+                      [ngClass]="getStatusClass(quote.status)"
+                    >
+                      {{ getStatusLabel(quote.status) }}
+                    </span>
+
+                    <small>{{ getQuoteActionHint(quote) }}</small>
+                  </div>
+
+                  <div class="quote-money">
+                    <span>Total</span>
+                    <strong>{{ money(quote.final_price) }}</strong>
+                    <small>Ganancia: {{ money(quote.expected_profit) }}</small>
+                  </div>
+
+                  <div class="quote-probability">
+                    <span>{{ getQuoteProbability(quote) }}%</span>
+
+                    <div class="probability-bar">
+                      <i [style.width]="getProgressWidth(getQuoteProbability(quote))"></i>
+                    </div>
+
+                    <small>Prob. cierre</small>
+                  </div>
+
+                  <div class="quote-actions">
+                    <button
+                      type="button"
+                      title="Enviar"
+                      (click)="sendQuote(quote); $event.stopPropagation()"
+                    >
+                      ✉
+                    </button>
+
+                    <button
+                      type="button"
+                      title="Aprobar"
+                      (click)="approveQuote(quote); $event.stopPropagation()"
+                    >
+                      ✓
+                    </button>
+
+                    <div class="menu-wrapper">
+                      <button
+                        type="button"
+                        title="Más acciones"
+                        (click)="toggleMenu(quote, $event)"
+                      >
+                        ⋮
+                      </button>
+
+                      @if (openMenuQuoteId === quote.id) {
+                        <div class="actions-menu">
+                          <button
+                            type="button"
+                            (click)="sendQuote(quote); $event.stopPropagation()"
+                          >
+                            Marcar enviado
+                          </button>
+
+                          <button
+                            type="button"
+                            (click)="approveQuote(quote); $event.stopPropagation()"
+                          >
+                            Aprobar
+                          </button>
+
+                          <button
+                            type="button"
+                            (click)="rejectQuote(quote); $event.stopPropagation()"
+                          >
+                            Rechazar
+                          </button>
+
+                          <button
+                            type="button"
+                            (click)="convertQuote(quote); $event.stopPropagation()"
+                          >
+                            Convertir a pedido
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                </article>
+              }
+
+              @if (filteredQuotes.length === 0) {
+                <div class="empty-state-box">
+                  No hay presupuestos que coincidan con los filtros.
+                </div>
+              }
+
+            </div>
+
+          </article>
+
+        </div>
+
+        <aside class="quote-detail-card">
+
+          @if (selectedQuote) {
+
+            <div class="detail-header">
+              <div>
+                <span>Detalle comercial</span>
+                <h2>{{ selectedQuote.quote_number }}</h2>
+              </div>
+
+              <button
+                type="button"
+                (click)="selectedQuote = null"
+              >
+                ×
+              </button>
+            </div>
+
+            <div class="detail-status-row">
+              <span
+                class="status-badge"
+                [ngClass]="getStatusClass(selectedQuote.status)"
+              >
+                {{ getStatusLabel(selectedQuote.status) }}
+              </span>
+
+              <small [ngClass]="getHealthClass(getQuoteHealth(selectedQuote))">
+                {{ getQuoteExpirationLabel(selectedQuote) }}
+              </small>
+            </div>
+
+            <div class="detail-client">
+              <div class="avatar">
+                {{ getClientInitials(getQuoteClientName(selectedQuote)) }}
+              </div>
+
+              <div>
+                <span>Cliente</span>
+                <strong>{{ getQuoteClientName(selectedQuote) }}</strong>
+                <small>{{ getQuoteMainLabel(selectedQuote) }}</small>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Acción sugerida</h3>
+              <p>{{ getQuoteActionHint(selectedQuote) }}</p>
+            </div>
+
+            <div class="detail-section">
+              <h3>Resumen financiero</h3>
+
+              <div class="detail-row">
+                <span>Costo total</span>
+                <strong>{{ money(selectedQuote.total_cost) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Ganancia esperada</span>
+                <strong>{{ money(selectedQuote.expected_profit) }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Probabilidad</span>
+                <strong>{{ getQuoteProbability(selectedQuote) }}%</strong>
+              </div>
+
+              <div class="detail-total">
+                <span>Total</span>
+                <strong>{{ money(selectedQuote.final_price) }}</strong>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Datos técnicos</h3>
+
+              <div class="detail-row">
+                <span>Material</span>
+                <strong>{{ selectedQuote.material_name || '-' }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Impresora</span>
+                <strong>{{ selectedQuote.printer_name || '-' }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Cantidad</span>
+                <strong>{{ selectedQuote.quantity }}</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Peso</span>
+                <strong>{{ selectedQuote.weight_g }} g</strong>
+              </div>
+
+              <div class="detail-row">
+                <span>Tiempo</span>
+                <strong>{{ selectedQuote.print_time_h }} h</strong>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Notas</h3>
+              <p>{{ selectedQuote.notes || 'Sin notas cargadas.' }}</p>
+            </div>
+
+            <div class="detail-actions">
+              <button
+                type="button"
+                class="primary-button full"
+                (click)="convertQuote(selectedQuote)"
+              >
+                Convertir a pedido
+              </button>
+
+              <button
+                type="button"
+                class="secondary-button"
+                (click)="approveQuote(selectedQuote)"
+              >
+                Aprobar
+              </button>
+
+              <button
+                type="button"
+                class="danger-button"
+                (click)="rejectQuote(selectedQuote)"
+              >
+                Rechazar
+              </button>
+            </div>
+
+          } @else {
+
+            <div class="empty-detail">
+              <strong>Seleccioná un presupuesto</strong>
+              <p>Vas a ver cliente, trabajo, costos, precio, probabilidad y acciones.</p>
+            </div>
+
+          }
+
+        </aside>
+
+      </section>
+
+      <section class="bottom-grid">
+
+        <article class="analysis-card">
+          <h2>Pipeline comercial</h2>
+
+          <div class="donut-block">
+            <div
+              class="donut-chart"
+              [style.background]="
+                'conic-gradient(#6d28d9 0 ' + getApprovalRate() + '%, #e2e8f0 ' + getApprovalRate() + '% 100%)'
+              "
+            ></div>
+
+            <div class="legend">
+              <p>
+                <span><i></i>Pipeline abierto</span>
+                <strong>{{ money(getPipelineValue()) }}</strong>
+              </p>
+
+              <p>
+                <span><i></i>Forecast ponderado</span>
+                <strong>{{ money(getWeightedForecast()) }}</strong>
+              </p>
+
+              <p>
+                <span><i></i>Convertido</span>
+                <strong>{{ money(getConvertedValue()) }}</strong>
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <article class="analysis-card">
+          <h2>Conversión</h2>
+
+          <span class="big-money">{{ getApprovalRate() }}%</span>
+          <p>Aprobación sobre presupuestos cerrados.</p>
+
+          <div class="fake-line-chart"></div>
+        </article>
+
+        <article class="analysis-card">
+          <h2>Embudo</h2>
+
+          <div class="funnel">
+            <div></div>
+            <div></div>
+            <div></div>
+          </div>
+
+          <div class="legend compact">
+            <p>
+              <span>Presupuestos</span>
+              <strong>{{ quotes.length }}</strong>
+            </p>
+
+            <p>
+              <span>Aprobados</span>
+              <strong>{{ getApprovedCount() }}</strong>
+            </p>
+
+            <p>
+              <span>Convertidos</span>
+              <strong>{{ getConvertedCount() }}</strong>
+            </p>
+          </div>
+        </article>
+
+      </section>
+
+    }
+
+  }
+
+</section>

@@ -1,0 +1,615 @@
+<div class="clients-page">
+
+  @if (showForm) {
+
+    <section class="new-client-page">
+
+      <header class="new-client-header">
+        <div>
+          <div class="new-title-row">
+            <button class="back-button" type="button" (click)="cancelNewClient()">←</button>
+            <h1>Nuevo cliente</h1>
+            <span class="title-icon">👥</span>
+          </div>
+
+          <p>Completá la información para registrar un nuevo cliente.</p>
+        </div>
+
+        <div class="new-header-actions">
+          <button class="btn secondary" type="button" (click)="cancelNewClient()">Cancelar</button>
+          <button class="btn primary" type="button" (click)="createClient()">✓ Guardar cliente</button>
+        </div>
+      </header>
+
+      @if (formError) {
+        <div class="form-error">
+          {{ formError }}
+        </div>
+      }
+
+      <main class="new-client-layout">
+
+        <form class="new-client-form" (ngSubmit)="createClient()">
+
+          <section class="form-section">
+            <h2><span>👤</span> 1. Identificación</h2>
+
+            <div class="new-form-grid">
+
+              <label>
+                Persona / Empresa <b>*</b>
+                <select
+                  name="entity_type"
+                  [(ngModel)]="newClient.entity_type"
+                  (ngModelChange)="onEntityTypeChange()"
+                >
+                  <option value="person">Persona</option>
+                  <option value="company">Empresa</option>
+                </select>
+              </label>
+
+              <label>
+                Tipo de documento <b>*</b>
+                <select
+                  name="document_type"
+                  [(ngModel)]="newClient.document_type"
+                  (ngModelChange)="onDocumentTypeChange()"
+                >
+                  <option value="dni">DNI</option>
+                  <option value="cuit">CUIT</option>
+                </select>
+              </label>
+
+              <label>
+                DNI / CUIT
+                <input
+                  type="text"
+                  name="dni_cuit"
+                  placeholder="Solo números"
+                  [(ngModel)]="newClient.dni_cuit"
+                />
+              </label>
+
+              <label>
+                Estado
+                <select name="active" [(ngModel)]="newClient.active">
+                  <option [ngValue]="true">Activo</option>
+                  <option [ngValue]="false">Inactivo</option>
+                </select>
+              </label>
+
+              @if (newClient.entity_type === 'person') {
+                <label>
+                  Nombre <b>*</b>
+                  <input
+                    type="text"
+                    name="first_name"
+                    placeholder="Ej: Juan"
+                    [(ngModel)]="newClient.first_name"
+                    required
+                  />
+                </label>
+
+                <label>
+                  Apellido
+                  <input
+                    type="text"
+                    name="last_name"
+                    placeholder="Ej: Pérez"
+                    [(ngModel)]="newClient.last_name"
+                  />
+                </label>
+              }
+
+              @if (newClient.entity_type === 'company') {
+                <label class="wide">
+                  Razón social <b>*</b>
+                  <input
+                    type="text"
+                    name="business_name"
+                    placeholder="Ej: Gráfica Express SRL"
+                    [(ngModel)]="newClient.business_name"
+                    required
+                  />
+                </label>
+              }
+
+              @if (newClient.entity_type === 'person') {
+                <label class="wide">
+                  Empresa / Nombre comercial
+                  <input
+                    type="text"
+                    name="business_name"
+                    placeholder="Opcional"
+                    [(ngModel)]="newClient.business_name"
+                  />
+                </label>
+              }
+
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h2><span>☎</span> 2. Contacto principal</h2>
+
+            <div class="new-form-grid">
+              <label>
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  placeholder="correo@ejemplo.com"
+                  [(ngModel)]="newClient.email"
+                />
+              </label>
+
+              <label>
+                Teléfono principal
+                <input
+                  type="text"
+                  name="phone"
+                  placeholder="+54 9 351 123 4567"
+                  [(ngModel)]="newClient.phone"
+                />
+              </label>
+
+              <label>
+                Instagram
+                <input
+                  type="text"
+                  name="instagram"
+                  placeholder="@cliente"
+                  [(ngModel)]="newClient.instagram"
+                />
+              </label>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h2><span>📍</span> 3. Dirección</h2>
+
+            <div class="new-form-grid">
+              <label>
+                País
+                <input type="text" value="Argentina" disabled />
+              </label>
+
+              <label>
+                Provincia
+                <input
+                  type="text"
+                  name="province"
+                  placeholder="Córdoba"
+                  [(ngModel)]="newClient.province"
+                />
+              </label>
+
+              <label>
+                Ciudad
+                <input
+                  type="text"
+                  name="city"
+                  placeholder="Ej: Córdoba"
+                  [(ngModel)]="newClient.city"
+                />
+              </label>
+
+              <label class="wide">
+                Dirección
+                <input
+                  type="text"
+                  name="address"
+                  placeholder="Ej: Av. Corrientes 1234"
+                  [(ngModel)]="newClient.address"
+                />
+              </label>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h2><span>🏷</span> 4. Configuración comercial</h2>
+
+            <div class="new-form-grid">
+
+              <label>
+                Tipo de cliente <b>*</b>
+                <select name="client_type" [(ngModel)]="newClient.client_type">
+                  <option value="final_consumer">Consumidor final</option>
+                  <option value="reseller">Revendedor</option>
+                  <option value="business">Empresa</option>
+                </select>
+              </label>
+
+              <label>
+                Condición de venta por defecto <b>*</b>
+                <select name="default_sale_type" [(ngModel)]="newClient.default_sale_type">
+                  <option value="cash">Contado</option>
+                  <option value="deposit">Seña + saldo</option>
+                  <option value="account">Cuenta corriente</option>
+                  <option value="consignment">Consignación</option>
+                </select>
+              </label>
+
+              <label>
+                Lista de precios <b>*</b>
+                <select name="price_list_type" [(ngModel)]="newClient.price_list_type">
+                  <option value="general">Lista general</option>
+                  <option value="reseller">Revendedor</option>
+                  <option value="wholesale">Mayorista</option>
+                </select>
+              </label>
+
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h2><span>📝</span> 5. Notas internas</h2>
+
+            <textarea
+              name="notes"
+              placeholder="Escribí notas internas sobre este cliente..."
+              [(ngModel)]="newClient.notes">
+            </textarea>
+          </section>
+
+          <button class="btn primary mobile-save" type="submit">
+            Guardar cliente
+          </button>
+
+        </form>
+
+        <aside class="new-client-sidebar">
+
+          <section class="side-card client-preview">
+            <h3>Resumen del cliente</h3>
+
+            <div class="preview-top">
+              <div class="preview-avatar">{{ newClientInitials() }}</div>
+
+              <div>
+                <strong>{{ newClientName() }}</strong>
+                <span>Aún no guardado</span>
+              </div>
+            </div>
+
+            <hr />
+
+            <div class="preview-row">
+              <span>👤 Entidad</span>
+              <strong>{{ entityTypeLabel(newClient.entity_type) }}</strong>
+            </div>
+
+            <div class="preview-row">
+              <span>🪪 Documento</span>
+              <strong>
+                {{ documentTypeLabel(newClient.document_type) }}
+                {{ newClient.dni_cuit || '' }}
+              </strong>
+            </div>
+
+            <div class="preview-row">
+              <span>🏷 Tipo</span>
+              <strong>{{ clientTypeLabel(newClient.client_type) }}</strong>
+            </div>
+
+            <div class="preview-row">
+              <span>💳 Venta por defecto</span>
+              <strong>{{ saleTypeLabel(newClient.default_sale_type) }}</strong>
+            </div>
+
+            <div class="preview-row">
+              <span>📋 Lista de precios</span>
+              <strong>{{ priceListLabel(newClient.price_list_type) }}</strong>
+            </div>
+
+            <div class="preview-row">
+              <span>☎ Contacto</span>
+              <strong>{{ newClient.phone || 'No definido' }}</strong>
+            </div>
+
+            <div class="preview-row">
+              <span>📍 Dirección</span>
+              <strong>{{ newClient.address || 'No definida' }}</strong>
+            </div>
+
+            <div class="preview-row">
+              <span>▣ Estado</span>
+              <strong class="active-label">
+                {{ newClient.active ? 'Activo' : 'Inactivo' }}
+              </strong>
+            </div>
+          </section>
+
+          <section class="side-card">
+            <h3>Notas internas <small>(no visible para el cliente)</small></h3>
+
+            <textarea
+              class="side-note"
+              name="sidebar_notes"
+              placeholder="Escribí notas internas..."
+              [(ngModel)]="newClient.notes">
+            </textarea>
+
+            <span class="counter">{{ newClient.notes.length }}/300</span>
+          </section>
+
+          <section class="side-card quick-actions-card">
+            <h3>Acciones rápidas</h3>
+
+            <button type="button">▣ Buscar CUIT en AFIP ↗</button>
+            <button type="button" (click)="clearForm()">🗑 Limpiar formulario</button>
+          </section>
+
+        </aside>
+
+      </main>
+
+    </section>
+
+  } @else {
+
+    <header class="clients-header">
+      <div>
+        <h1>Clientes</h1>
+        <p>Gestioná tu base de clientes y su información clave.</p>
+      </div>
+
+      <div class="header-actions">
+        <button class="btn primary-outline" type="button" (click)="openNewClient()">
+          + Nuevo cliente
+        </button>
+
+        <div class="filter-wrapper">
+          <button class="btn secondary" type="button" (click)="showFilters = !showFilters">
+            ⛃ Filtros
+          </button>
+
+          @if (showFilters) {
+            <div class="filter-menu">
+              <button type="button" (click)="setFilter('all')">Todos</button>
+              <button type="button" (click)="setFilter('active')">Activos</button>
+              <button type="button" (click)="setFilter('inactive')">Inactivos</button>
+              <button type="button" (click)="setFilter('risk')">En riesgo</button>
+            </div>
+          }
+        </div>
+
+        <div class="search-box">
+          <input
+            type="text"
+            placeholder="Buscar cliente..."
+            [(ngModel)]="searchTerm"
+          />
+          <span>⌕</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon purple">👥</div>
+        <small>Clientes activos</small>
+        <strong>{{ activeClientsCount() }}</strong>
+        <span>de {{ clients.length }} clientes</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon green">$</div>
+        <small>Clientes totales</small>
+        <strong>{{ clients.length }}</strong>
+        <span>Registrados</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon orange">🛒</div>
+        <small>Nuevo este mes</small>
+        <strong>{{ newThisMonthCount() }}</strong>
+        <span>Altas recientes</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon blue">♛</div>
+        <small>Top cliente del mes</small>
+        <strong>{{ clients.length ? clientName(clients[0]) : '-' }}</strong>
+        <span>Según últimos datos</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon red">▣</div>
+        <small>Clientes en riesgo</small>
+        <strong>{{ inactiveClientsCount() }}</strong>
+        <span>Requieren atención</span>
+      </div>
+    </section>
+
+    @if (loading) {
+      <p class="loading">Cargando clientes...</p>
+    } @else {
+      <main class="clients-layout">
+
+        <section class="clients-table-card">
+          <nav class="tabs">
+            <button [class.active]="selectedFilter === 'all'" (click)="setFilter('all')">Todos los clientes</button>
+            <button [class.active]="selectedFilter === 'active'" (click)="setFilter('active')">Activos</button>
+            <button [class.active]="selectedFilter === 'inactive'" (click)="setFilter('inactive')">Inactivos</button>
+            <button [class.active]="selectedFilter === 'risk'" (click)="setFilter('risk')">En riesgo</button>
+
+            <select [(ngModel)]="selectedFilter">
+              <option value="all">Segmentar por: Todos</option>
+              <option value="active">Segmentar por: Activos</option>
+              <option value="inactive">Segmentar por: Inactivos</option>
+              <option value="risk">Segmentar por: En riesgo</option>
+            </select>
+          </nav>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Entidad</th>
+                <th>Documento</th>
+                <th>Tipo</th>
+                <th>Condición</th>
+                <th>Lista</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (client of filteredClients; track client.id) {
+                <tr
+                  [class.selected]="selectedClient?.id === client.id"
+                  (click)="selectClient(client)"
+                >
+                  <td>
+                    <div class="client-cell">
+                      <div class="mini-avatar">{{ initials(client) }}</div>
+
+                      <div>
+                        <a [routerLink]="['/clients', client.id]" (click)="$event.stopPropagation()">
+                          {{ clientName(client) }}
+                        </a>
+                        <span>{{ client.email || '-' }}</span>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td>
+                    <span class="segment-pill">
+                      {{ entityTypeLabel(client.entity_type) }}
+                    </span>
+                  </td>
+
+                  <td>
+                    {{ documentTypeLabel(client.document_type) }}
+                    {{ client.dni_cuit || '-' }}
+                  </td>
+
+                  <td>
+                    <span class="segment-pill">
+                      {{ clientTypeLabel(client.client_type) }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <span class="segment-pill sale">
+                      {{ saleTypeLabel(client.default_sale_type) }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <span class="segment-pill price">
+                      {{ priceListLabel(client.price_list_type) }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <span class="status-pill" [class.inactive]="!client.active">
+                      {{ client.active ? 'Activo' : 'Inactivo' }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <button class="dots" type="button">⋮</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+
+          <footer class="table-footer">
+            <span>
+              Mostrando {{ filteredClients.length }} de {{ clients.length }} clientes
+            </span>
+          </footer>
+        </section>
+
+        <aside class="client-side-card">
+          @if (selectedClient) {
+            <div class="side-header">
+              <div class="side-title">
+                <div class="large-avatar">{{ initials(selectedClient) }}</div>
+
+                <div>
+                  <h2>{{ clientName(selectedClient) }}</h2>
+                  <span class="status-pill" [class.inactive]="!selectedClient.active">
+                    {{ selectedClient.active ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </div>
+              </div>
+
+              <button class="close-btn" type="button" (click)="selectedClient = null">×</button>
+            </div>
+
+            <div class="side-contact">
+              <p>✉ {{ selectedClient.email || '-' }}</p>
+              <p>☎ {{ selectedClient.phone || '-' }}</p>
+              <p>⌖ {{ selectedClient.city || '-' }}, {{ selectedClient.province || '-' }}</p>
+              <p>▣ Cliente desde: {{ date(selectedClient.created_at) }}</p>
+            </div>
+
+            <hr />
+
+            <h3>Resumen del cliente</h3>
+
+            <div class="summary-box-grid">
+              <div>
+                <small>Entidad</small>
+                <strong>{{ entityTypeLabel(selectedClient.entity_type) }}</strong>
+              </div>
+
+              <div>
+                <small>Documento</small>
+                <strong>
+                  {{ documentTypeLabel(selectedClient.document_type) }}
+                  {{ selectedClient.dni_cuit || '-' }}
+                </strong>
+              </div>
+
+              <div>
+                <small>Tipo</small>
+                <strong>{{ clientTypeLabel(selectedClient.client_type) }}</strong>
+              </div>
+
+              <div>
+                <small>Condición</small>
+                <strong>{{ saleTypeLabel(selectedClient.default_sale_type) }}</strong>
+              </div>
+
+              <div>
+                <small>Lista</small>
+                <strong>{{ priceListLabel(selectedClient.price_list_type) }}</strong>
+              </div>
+
+              <div>
+                <small>Estado</small>
+                <strong>{{ selectedClient.active ? 'Activo' : 'Inactivo' }}</strong>
+              </div>
+            </div>
+
+            <div class="side-section">
+              <div class="section-title">
+                <h3>Notas internas</h3>
+                <a [routerLink]="['/clients', selectedClient.id]">Ver detalle</a>
+              </div>
+
+              <div class="note-card">
+                <p>{{ selectedClient.notes || 'Sin notas internas.' }}</p>
+              </div>
+            </div>
+
+            <a class="full-detail-link" [routerLink]="['/clients', selectedClient.id]">
+              Abrir ficha completa
+            </a>
+          } @else {
+            <p class="empty">Seleccioná un cliente para ver el resumen.</p>
+          }
+        </aside>
+
+      </main>
+    }
+
+  }
+
+</div>

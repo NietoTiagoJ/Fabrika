@@ -1,0 +1,1031 @@
+<section class="reports-page">
+
+  <header class="reports-header">
+    <div>
+      <h1>Reportes</h1>
+      <p>Analizá ventas, finanzas, producción, clientes, inventario y empleados desde un solo lugar.</p>
+    </div>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        class="secondary-btn"
+        (click)="reload()"
+      >
+        Actualizar
+      </button>
+
+      <button
+        type="button"
+        class="primary-btn"
+        [disabled]="exporting"
+        (click)="exportCsv()"
+      >
+        {{ exporting ? 'Exportando...' : 'Exportar CSV' }}
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================= -->
+  <!-- FILTROS -->
+  <!-- ========================= -->
+
+  <section class="filters-card">
+
+    <div class="filter-group">
+      <label>Desde</label>
+      <input
+        type="date"
+        [(ngModel)]="filters.start_date"
+      />
+    </div>
+
+    <div class="filter-group">
+      <label>Hasta</label>
+      <input
+        type="date"
+        [(ngModel)]="filters.end_date"
+      />
+    </div>
+
+    <div class="filter-actions">
+      <button
+        type="button"
+        class="secondary-btn"
+        (click)="applyFilters()"
+      >
+        Aplicar
+      </button>
+
+      <button
+        type="button"
+        class="ghost-btn"
+        (click)="setToday()"
+      >
+        Hoy
+      </button>
+
+      <button
+        type="button"
+        class="ghost-btn"
+        (click)="setCurrentMonth(); loadDashboard()"
+      >
+        Mes actual
+      </button>
+
+      <button
+        type="button"
+        class="ghost-btn"
+        (click)="setLast30Days()"
+      >
+        Últimos 30 días
+      </button>
+    </div>
+
+  </section>
+
+  <div
+    *ngIf="loading"
+    class="state-card"
+  >
+    Cargando reportes...
+  </div>
+
+  <div
+    *ngIf="error"
+    class="error-card"
+  >
+    {{ error }}
+  </div>
+
+  <!-- ========================= -->
+  <!-- SUMMARY -->
+  <!-- ========================= -->
+
+  <section class="summary-grid">
+
+    <article class="summary-card money-card">
+      <span>Ventas</span>
+      <strong>{{ formatMoney(summary.sales) }}</strong>
+      <small>{{ summary.orders }} pedidos en el período</small>
+    </article>
+
+    <article class="summary-card positive">
+      <span>Cobrado</span>
+      <strong>{{ formatMoney(summary.collected) }}</strong>
+      <small>{{ collectionRate }}% de las ventas</small>
+    </article>
+
+    <article class="summary-card warning">
+      <span>Pendiente de cobro</span>
+      <strong>{{ formatMoney(summary.pending_collection) }}</strong>
+      <small>{{ pendingRate }}% todavía sin cobrar</small>
+    </article>
+
+    <article class="summary-card">
+      <span>Ganancia bruta</span>
+      <strong>{{ formatMoney(summary.gross_profit) }}</strong>
+      <small>Margen {{ grossMarginLabel }}</small>
+    </article>
+
+    <article
+      class="summary-card"
+      [class.negative]="hasNegativeResult"
+      [class.positive]="!hasNegativeResult"
+    >
+      <span>Resultado financiero</span>
+      <strong>{{ formatMoney(summary.net_financial_result) }}</strong>
+      <small>Ingresos menos egresos reales</small>
+    </article>
+
+    <article class="summary-card danger">
+      <span>Alertas críticas</span>
+      <strong>{{ criticalAlertsCount }}</strong>
+      <small>{{ warningAlertsCount }} advertencias adicionales</small>
+    </article>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- ALERTAS -->
+  <!-- ========================= -->
+
+  <section class="alerts-card">
+    <div class="section-head">
+      <div>
+        <h2>Alertas accionables</h2>
+        <p>Prioridades detectadas en el período {{ periodLabel }}</p>
+      </div>
+    </div>
+
+    <div class="alerts-grid">
+      <article
+        *ngFor="let alert of alerts; trackBy: trackAlert"
+        class="alert-item"
+        [ngClass]="getAlertClass(alert.type)"
+        (click)="openTarget(alert.target)"
+      >
+        <div class="alert-icon">
+          {{ getAlertIcon(alert.type) }}
+        </div>
+
+        <div>
+          <strong>{{ alert.title }}</strong>
+          <p>{{ alert.message }}</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========================= -->
+  <!-- TABS -->
+  <!-- ========================= -->
+
+  <section class="reports-tabs">
+    <button
+      type="button"
+      [class.active]="isTabActive('overview')"
+      (click)="setActiveTab('overview')"
+    >
+      Resumen
+    </button>
+
+    <button
+      type="button"
+      [class.active]="isTabActive('sales')"
+      (click)="setActiveTab('sales')"
+    >
+      Ventas
+    </button>
+
+    <button
+      type="button"
+      [class.active]="isTabActive('finance')"
+      (click)="setActiveTab('finance')"
+    >
+      Finanzas
+    </button>
+
+    <button
+      type="button"
+      [class.active]="isTabActive('clients')"
+      (click)="setActiveTab('clients')"
+    >
+      Clientes
+    </button>
+
+    <button
+      type="button"
+      [class.active]="isTabActive('production')"
+      (click)="setActiveTab('production')"
+    >
+      Producción
+    </button>
+
+    <button
+      type="button"
+      [class.active]="isTabActive('inventory')"
+      (click)="setActiveTab('inventory')"
+    >
+      Inventario
+    </button>
+
+    <button
+      type="button"
+      [class.active]="isTabActive('employees')"
+      (click)="setActiveTab('employees')"
+    >
+      Empleados
+    </button>
+  </section>
+
+  <!-- ========================= -->
+  <!-- TAB RESUMEN -->
+  <!-- ========================= -->
+
+  <section
+    *ngIf="isTabActive('overview')"
+    class="reports-layout"
+  >
+
+    <article class="report-card wide-card">
+      <div class="section-head">
+        <div>
+          <h2>Estado general del negocio</h2>
+          <p>Indicadores principales del período seleccionado.</p>
+        </div>
+      </div>
+
+      <div class="business-health-grid">
+
+        <div class="health-item">
+          <div class="health-title">
+            <span>Cobranza</span>
+            <strong>{{ collectionRate }}%</strong>
+          </div>
+
+          <div class="progress-bar">
+            <i [style.width]="getProgressWidth(summary.collected, summary.sales)"></i>
+          </div>
+
+          <small>{{ formatMoney(summary.collected) }} cobrados sobre {{ formatMoney(summary.sales) }}</small>
+        </div>
+
+        <div class="health-item">
+          <div class="health-title">
+            <span>Margen bruto</span>
+            <strong>{{ formatPercent(summary.gross_margin_percent) }}</strong>
+          </div>
+
+          <div class="progress-bar">
+            <i [style.width]="getProgressWidth(summary.gross_margin_percent, 100)"></i>
+          </div>
+
+          <small>Ganancia bruta: {{ formatMoney(summary.gross_profit) }}</small>
+        </div>
+
+        <div class="health-item">
+          <div class="health-title">
+            <span>Peso de nómina</span>
+            <strong>{{ payrollWeight }}%</strong>
+          </div>
+
+          <div class="progress-bar warning-bar">
+            <i [style.width]="getProgressWidth(employees.monthly_payroll, summary.sales)"></i>
+          </div>
+
+          <small>{{ formatMoney(employees.monthly_payroll) }} contra ventas</small>
+        </div>
+
+        <div class="health-item">
+          <div class="health-title">
+            <span>Egresos sobre ingresos</span>
+            <strong>{{ expenseRate }}%</strong>
+          </div>
+
+          <div class="progress-bar danger-bar">
+            <i [style.width]="getProgressWidth(finance.expenses, finance.income)"></i>
+          </div>
+
+          <small>{{ formatMoney(finance.expenses) }} egresos reales</small>
+        </div>
+
+      </div>
+    </article>
+
+    <article class="report-card">
+      <div class="section-head">
+        <div>
+          <h2>Accesos rápidos</h2>
+          <p>Ir a los módulos que requieren acción.</p>
+        </div>
+      </div>
+
+      <div class="quick-report-actions">
+        <button
+          type="button"
+          (click)="openOrders()"
+        >
+          Pedidos
+          <span>{{ sales.overdue_orders }} atrasados</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="openFinance()"
+        >
+          Finanzas
+          <span>{{ formatMoney(summary.pending_collection) }} por cobrar</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="openMaterials()"
+        >
+          Inventario
+          <span>{{ inventory.low_stock }} bajo mínimo</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="openEmployees()"
+        >
+          Empleados
+          <span>{{ employees.active }} activos</span>
+        </button>
+      </div>
+    </article>
+
+    <article class="report-card wide-card">
+      <div class="section-head">
+        <div>
+          <h2>Pedidos principales</h2>
+          <p>Pedidos con mayor valor del período.</p>
+        </div>
+
+        <button
+          type="button"
+          class="small-outline-btn"
+          (click)="openOrders()"
+        >
+          Ver pedidos
+        </button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Pedido</th>
+              <th>Cliente</th>
+              <th>Estado</th>
+              <th>Venta</th>
+              <th>Cobrado</th>
+              <th>Pendiente</th>
+              <th>Ganancia</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr
+              *ngFor="let order of topOrders; trackBy: trackTopOrder"
+            >
+              <td>{{ order.number }}</td>
+              <td>{{ order.client }}</td>
+              <td>{{ getOrderStatusLabel(order.status) }}</td>
+              <td>{{ formatMoney(order.final_price) }}</td>
+              <td>{{ formatMoney(order.paid_amount) }}</td>
+              <td>{{ formatMoney(order.pending_amount) }}</td>
+              <td>{{ formatMoney(order.real_profit) }}</td>
+            </tr>
+
+            <tr *ngIf="topOrders.length === 0">
+              <td colspan="7">No hay pedidos para mostrar.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- TAB VENTAS -->
+  <!-- ========================= -->
+
+  <section
+    *ngIf="isTabActive('sales')"
+    class="reports-layout"
+  >
+
+    <article class="report-card metric-card">
+      <span>Pedidos totales</span>
+      <strong>{{ sales.total_orders }}</strong>
+      <small>{{ sales.active_orders }} activos</small>
+    </article>
+
+    <article class="report-card metric-card positive">
+      <span>Entregados</span>
+      <strong>{{ sales.delivered_orders }}</strong>
+      <small>Pedidos finalizados</small>
+    </article>
+
+    <article class="report-card metric-card danger">
+      <span>Atrasados</span>
+      <strong>{{ sales.overdue_orders }}</strong>
+      <small>Requieren acción</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>Ticket promedio</span>
+      <strong>{{ formatMoney(sales.average_ticket) }}</strong>
+      <small>Venta promedio por pedido</small>
+    </article>
+
+    <article class="report-card wide-card">
+      <div class="section-head">
+        <div>
+          <h2>Ventas y rentabilidad</h2>
+          <p>Resumen comercial del período.</p>
+        </div>
+      </div>
+
+      <div class="money-grid">
+        <div>
+          <span>Ventas</span>
+          <strong>{{ formatMoney(sales.total_sales) }}</strong>
+        </div>
+
+        <div>
+          <span>Cobrado</span>
+          <strong>{{ formatMoney(sales.paid_amount) }}</strong>
+        </div>
+
+        <div>
+          <span>Pendiente</span>
+          <strong>{{ formatMoney(sales.pending_amount) }}</strong>
+        </div>
+
+        <div>
+          <span>Costo real</span>
+          <strong>{{ formatMoney(sales.real_cost) }}</strong>
+        </div>
+
+        <div>
+          <span>Ganancia real</span>
+          <strong>{{ formatMoney(sales.real_profit) }}</strong>
+        </div>
+
+        <div>
+          <span>Margen</span>
+          <strong>{{ formatPercent(sales.gross_margin_percent) }}</strong>
+        </div>
+      </div>
+    </article>
+
+    <article class="report-card">
+      <div class="section-head">
+        <div>
+          <h2>Presupuestos</h2>
+          <p>Aprobación y conversión comercial.</p>
+        </div>
+      </div>
+
+      <div class="vertical-metrics">
+        <div>
+          <span>Total</span>
+          <strong>{{ quotes.total_quotes }}</strong>
+        </div>
+
+        <div>
+          <span>Aprobados</span>
+          <strong>{{ quotes.approved_quotes }}</strong>
+        </div>
+
+        <div>
+          <span>Convertidos</span>
+          <strong>{{ quotes.converted_quotes }}</strong>
+        </div>
+
+        <div>
+          <span>Tasa conversión</span>
+          <strong>{{ formatPercent(quotes.conversion_rate_percent) }}</strong>
+        </div>
+
+        <div>
+          <span>Potencial</span>
+          <strong>{{ formatMoney(quotes.potential_revenue) }}</strong>
+        </div>
+      </div>
+    </article>
+
+    <article class="report-card">
+      <div class="section-head">
+        <div>
+          <h2>Pedidos por estado</h2>
+          <p>Distribución operativa.</p>
+        </div>
+      </div>
+
+      <div class="mini-list">
+        <div
+          *ngFor="let item of sales.by_status; trackBy: trackCount"
+          class="mini-list-item"
+        >
+          <span>{{ getOrderStatusFromCount(item) }}</span>
+          <strong>{{ item.count }}</strong>
+        </div>
+
+        <div
+          *ngIf="sales.by_status.length === 0"
+          class="empty-mini"
+        >
+          Sin datos de pedidos.
+        </div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- TAB FINANZAS -->
+  <!-- ========================= -->
+
+  <section
+    *ngIf="isTabActive('finance')"
+    class="reports-layout"
+  >
+
+    <article class="report-card metric-card positive">
+      <span>Ingresos</span>
+      <strong>{{ formatMoney(finance.income) }}</strong>
+      <small>{{ finance.movement_count }} movimientos</small>
+    </article>
+
+    <article class="report-card metric-card danger">
+      <span>Egresos</span>
+      <strong>{{ formatMoney(finance.expenses) }}</strong>
+      <small>Pagos reales del período</small>
+    </article>
+
+    <article
+      class="report-card metric-card"
+      [class.positive]="finance.net_result >= 0"
+      [class.danger]="finance.net_result < 0"
+    >
+      <span>Resultado neto</span>
+      <strong>{{ formatMoney(finance.net_result) }}</strong>
+      <small>Ingresos - egresos</small>
+    </article>
+
+    <article class="report-card metric-card warning">
+      <span>Costos pendientes</span>
+      <strong>{{ formatMoney(costs.pending_amount) }}</strong>
+      <small>{{ costs.pending_costs }} costos pendientes</small>
+    </article>
+
+    <article class="report-card">
+      <div class="section-head">
+        <div>
+          <h2>Ingresos por categoría</h2>
+          <p>Origen de los ingresos.</p>
+        </div>
+      </div>
+
+      <div class="category-list">
+        <div
+          *ngFor="let item of incomeCategories; trackBy: trackCategory"
+          class="category-item"
+        >
+          <span>{{ item.category }}</span>
+          <strong>{{ formatMoney(item.amount) }}</strong>
+        </div>
+
+        <div
+          *ngIf="incomeCategories.length === 0"
+          class="empty-mini"
+        >
+          Sin ingresos por categoría.
+        </div>
+      </div>
+    </article>
+
+    <article class="report-card">
+      <div class="section-head">
+        <div>
+          <h2>Egresos por categoría</h2>
+          <p>Principales salidas de dinero.</p>
+        </div>
+      </div>
+
+      <div class="category-list">
+        <div
+          *ngFor="let item of expenseCategories; trackBy: trackCategory"
+          class="category-item"
+        >
+          <span>{{ item.category }}</span>
+          <strong>{{ formatMoney(item.amount) }}</strong>
+        </div>
+
+        <div
+          *ngIf="expenseCategories.length === 0"
+          class="empty-mini"
+        >
+          Sin egresos por categoría.
+        </div>
+      </div>
+    </article>
+
+    <article class="report-card wide-card">
+      <div class="section-head">
+        <div>
+          <h2>Cuentas financieras</h2>
+          <p>Saldos actuales por cuenta.</p>
+        </div>
+
+        <button
+          type="button"
+          class="small-outline-btn"
+          (click)="openFinance()"
+        >
+          Ver finanzas
+        </button>
+      </div>
+
+      <div class="accounts-grid">
+        <article
+          *ngFor="let account of accounts; trackBy: trackAccount"
+          class="account-card"
+        >
+          <span>{{ getAccountTypeLabel(account.account_type) }}</span>
+          <strong>{{ account.name }}</strong>
+          <small>{{ formatMoney(account.current_balance) }}</small>
+        </article>
+
+        <div
+          *ngIf="accounts.length === 0"
+          class="empty-state-box"
+        >
+          No hay cuentas financieras para mostrar.
+        </div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- TAB CLIENTES -->
+  <!-- ========================= -->
+
+  <section
+    *ngIf="isTabActive('clients')"
+    class="reports-layout"
+  >
+
+    <article class="report-card metric-card">
+      <span>Total clientes</span>
+      <strong>{{ clients.total_clients }}</strong>
+      <small>Registrados</small>
+    </article>
+
+    <article class="report-card metric-card positive">
+      <span>Con ventas</span>
+      <strong>{{ clients.clients_with_sales }}</strong>
+      <small>Compraron en el período</small>
+    </article>
+
+    <article class="report-card metric-card warning">
+      <span>Con deuda</span>
+      <strong>{{ clients.clients_with_debt }}</strong>
+      <small>Tienen saldo pendiente</small>
+    </article>
+
+    <article class="report-card wide-card">
+      <div class="section-head">
+        <div>
+          <h2>Clientes principales</h2>
+          <p>Ranking por ventas del período.</p>
+        </div>
+
+        <button
+          type="button"
+          class="small-outline-btn"
+          (click)="openClients()"
+        >
+          Ver clientes
+        </button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Pedidos</th>
+              <th>Ventas</th>
+              <th>Cobrado</th>
+              <th>Pendiente</th>
+              <th>Ganancia</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr
+              *ngFor="let client of topClients; trackBy: trackTopClient"
+            >
+              <td>{{ client.name }}</td>
+              <td>{{ client.orders }}</td>
+              <td>{{ formatMoney(client.sales) }}</td>
+              <td>{{ formatMoney(client.paid) }}</td>
+              <td>{{ formatMoney(client.pending) }}</td>
+              <td>{{ formatMoney(client.profit) }}</td>
+            </tr>
+
+            <tr *ngIf="topClients.length === 0">
+              <td colspan="6">No hay clientes con ventas en este período.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- TAB PRODUCCIÓN -->
+  <!-- ========================= -->
+
+  <section
+    *ngIf="isTabActive('production')"
+    class="reports-layout"
+  >
+
+    <article class="report-card metric-card">
+      <span>Pedidos activos</span>
+      <strong>{{ production.active_orders }}</strong>
+      <small>En proceso operativo</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>En cola</span>
+      <strong>{{ production.queued }}</strong>
+      <small>Esperando producción</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>Imprimiendo</span>
+      <strong>{{ production.printing }}</strong>
+      <small>Actualmente en máquina</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>Postproceso</span>
+      <strong>{{ production.postprocessing }}</strong>
+      <small>Terminación o armado</small>
+    </article>
+
+    <article class="report-card metric-card positive">
+      <span>Listos</span>
+      <strong>{{ production.ready }}</strong>
+      <small>Para entregar</small>
+    </article>
+
+    <article class="report-card metric-card danger">
+      <span>Atrasados</span>
+      <strong>{{ production.overdue }}</strong>
+      <small>Requieren revisión</small>
+    </article>
+
+    <article class="report-card wide-card">
+      <div class="section-head">
+        <div>
+          <h2>Producción por estado</h2>
+          <p>Distribución de pedidos según avance.</p>
+        </div>
+
+        <button
+          type="button"
+          class="small-outline-btn"
+          (click)="openProduction()"
+        >
+          Ver producción
+        </button>
+      </div>
+
+      <div class="mini-list horizontal-list">
+        <div
+          *ngFor="let item of production.by_status; trackBy: trackCount"
+          class="mini-list-item"
+        >
+          <span>{{ getOrderStatusFromCount(item) }}</span>
+          <strong>{{ item.count }}</strong>
+        </div>
+
+        <div
+          *ngIf="production.by_status.length === 0"
+          class="empty-mini"
+        >
+          Sin datos de producción.
+        </div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- TAB INVENTARIO -->
+  <!-- ========================= -->
+
+  <section
+    *ngIf="isTabActive('inventory')"
+    class="reports-layout"
+  >
+
+    <article class="report-card metric-card">
+      <span>Items totales</span>
+      <strong>{{ inventory.total_items }}</strong>
+      <small>Inventario activo</small>
+    </article>
+
+    <article class="report-card metric-card warning">
+      <span>Stock bajo</span>
+      <strong>{{ inventory.low_stock }}</strong>
+      <small>Por debajo del mínimo</small>
+    </article>
+
+    <article class="report-card metric-card danger">
+      <span>Sin stock</span>
+      <strong>{{ inventory.out_of_stock }}</strong>
+      <small>Necesitan reposición</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>Consumibles</span>
+      <strong>{{ inventory.consumables }}</strong>
+      <small>Materiales de uso</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>Activos</span>
+      <strong>{{ inventory.assets }}</strong>
+      <small>Herramientas/equipos</small>
+    </article>
+
+    <article class="report-card wide-card">
+      <div class="section-head">
+        <div>
+          <h2>Colores / materiales principales</h2>
+          <p>Inventario agrupado por color.</p>
+        </div>
+
+        <button
+          type="button"
+          class="small-outline-btn"
+          (click)="openMaterials()"
+        >
+          Ver inventario
+        </button>
+      </div>
+
+      <div class="colors-grid">
+        <article
+          *ngFor="let color of topColors; trackBy: trackColor"
+          class="color-card"
+        >
+          <span>{{ color.color || 'Sin color' }}</span>
+          <strong>{{ color.items }} items</strong>
+          <small *ngIf="color.stock !== undefined">
+            Stock: {{ formatNumber(color.stock) }}
+          </small>
+        </article>
+
+        <div
+          *ngIf="topColors.length === 0"
+          class="empty-state-box"
+        >
+          No hay colores/materiales para mostrar.
+        </div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- TAB EMPLEADOS -->
+  <!-- ========================= -->
+
+  <section
+    *ngIf="isTabActive('employees')"
+    class="reports-layout"
+  >
+
+    <article class="report-card metric-card">
+      <span>Total empleados</span>
+      <strong>{{ employees.total }}</strong>
+      <small>Registrados</small>
+    </article>
+
+    <article class="report-card metric-card positive">
+      <span>Activos</span>
+      <strong>{{ employees.active }}</strong>
+      <small>Disponibles</small>
+    </article>
+
+    <article class="report-card metric-card warning">
+      <span>Licencia</span>
+      <strong>{{ employees.on_leave }}</strong>
+      <small>Temporalmente fuera</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>Nómina mensual</span>
+      <strong>{{ formatMoney(employees.monthly_payroll) }}</strong>
+      <small>Sueldo base activo</small>
+    </article>
+
+    <article class="report-card metric-card">
+      <span>Costo por hora total</span>
+      <strong>{{ formatMoney(employees.hourly_cost_total) }}</strong>
+      <small>Referencia operativa</small>
+    </article>
+
+    <article class="report-card">
+      <div class="section-head">
+        <div>
+          <h2>Por área</h2>
+          <p>Distribución del equipo.</p>
+        </div>
+      </div>
+
+      <div class="mini-list">
+        <div
+          *ngFor="let item of employees.by_area; trackBy: trackCount"
+          class="mini-list-item"
+        >
+          <span>{{ getAreaFromCount(item) }}</span>
+          <strong>{{ item.count }}</strong>
+        </div>
+
+        <div
+          *ngIf="employees.by_area.length === 0"
+          class="empty-mini"
+        >
+          Sin datos de áreas.
+        </div>
+      </div>
+    </article>
+
+    <article class="report-card">
+      <div class="section-head">
+        <div>
+          <h2>Por estado</h2>
+          <p>Estado laboral del equipo.</p>
+        </div>
+      </div>
+
+      <div class="mini-list">
+        <div
+          *ngFor="let item of employees.by_status; trackBy: trackCount"
+          class="mini-list-item"
+        >
+          <span>{{ getEmployeeStatusFromCount(item) }}</span>
+          <strong>{{ item.count }}</strong>
+        </div>
+
+        <div
+          *ngIf="employees.by_status.length === 0"
+          class="empty-mini"
+        >
+          Sin datos de estado.
+        </div>
+      </div>
+    </article>
+
+    <article class="report-card action-card">
+      <div class="action-icon">♙</div>
+
+      <div>
+        <h2>Gestión de empleados</h2>
+        <p>
+          Desde acá podés detectar cuánto pesa el equipo sobre las ventas
+          y revisar disponibilidad operativa.
+        </p>
+
+        <button
+          type="button"
+          class="small-outline-btn"
+          (click)="openEmployees()"
+        >
+          Ver empleados
+        </button>
+      </div>
+    </article>
+
+  </section>
+
+  <footer class="reports-footer">
+    <span>Período: {{ periodLabel }}</span>
+    <span>Generado: {{ formatDateTime(dashboard.generated_at) }}</span>
+  </footer>
+
+</section>

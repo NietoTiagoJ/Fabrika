@@ -1,0 +1,660 @@
+<section class="orders-page">
+
+  <header class="orders-header">
+    <div>
+      <span class="eyebrow">Operación</span>
+      <h1>Pedidos</h1>
+      <p>
+        Seguimiento de pedidos confirmados, entregas, producción, prioridad y cobros pendientes.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        class="secondary-button"
+        (click)="reload()"
+      >
+        Actualizar
+      </button>
+
+      <button
+        type="button"
+        class="secondary-button"
+        (click)="openProduction()"
+      >
+        Producción
+      </button>
+
+      <a
+        routerLink="/commercial/create"
+        [queryParams]="{ type: 'order' }"
+        class="primary-button"
+      >
+        + Nuevo pedido
+      </a>
+    </div>
+  </header>
+
+  @if (successMessage) {
+    <div class="state-card success">
+      {{ successMessage }}
+    </div>
+  }
+
+  @if (error) {
+    <div class="state-card error">
+      {{ error }}
+    </div>
+  }
+
+  @if (loading) {
+
+    <div class="state-card">
+      Cargando pedidos...
+    </div>
+
+  } @else if (orders.length === 0) {
+
+    <div class="state-card">
+      No existen pedidos registrados.
+    </div>
+
+  } @else {
+
+    <!-- ========================= -->
+    <!-- KPIS -->
+    <!-- ========================= -->
+
+    <section class="summary-grid">
+
+      @for (kpi of kpis; track trackKpi($index, kpi)) {
+        <article
+          class="summary-card"
+          [ngClass]="getKpiClass(kpi.tone)"
+        >
+          <div>
+            <span>{{ kpi.label }}</span>
+            <strong>{{ kpi.value }}</strong>
+            <small>{{ kpi.helper }}</small>
+          </div>
+
+          <i>
+            @if (kpi.tone === 'success') {
+              ✓
+            } @else if (kpi.tone === 'danger') {
+              !
+            } @else if (kpi.tone === 'warning') {
+              ⏱
+            } @else if (kpi.tone === 'blue') {
+              ↗
+            } @else {
+              📦
+            }
+          </i>
+        </article>
+      }
+
+    </section>
+
+    <!-- ========================= -->
+    <!-- FILTROS -->
+    <!-- ========================= -->
+
+    <section class="filters-card">
+
+      <div class="search-box">
+        <input
+          type="text"
+          placeholder="Buscar por pedido, cliente, trabajo, teléfono, email, estado o pago..."
+          [(ngModel)]="searchTerm"
+        />
+        <span>⌕</span>
+      </div>
+
+      <label>
+        <span>Estado</span>
+        <select [(ngModel)]="statusFilter">
+          <option value="all">Todos</option>
+          <option value="active">Activos</option>
+          <option value="pending">Pendiente</option>
+          <option value="approved">Aprobado</option>
+          <option value="queued">En cola</option>
+          <option value="in_production">Producción</option>
+          <option value="printing">Imprimiendo</option>
+          <option value="postprocessing">Postproceso</option>
+          <option value="ready">Listo</option>
+          <option value="delivered">Entregado</option>
+          <option value="cancelled">Cancelado</option>
+          <option value="overdue">Atrasados</option>
+        </select>
+      </label>
+
+      <label>
+        <span>Prioridad</span>
+        <select [(ngModel)]="priorityFilter">
+          <option value="all">Todas</option>
+          <option value="low">Baja</option>
+          <option value="normal">Normal</option>
+          <option value="high">Alta</option>
+          <option value="urgent">Urgente</option>
+        </select>
+      </label>
+
+      <label>
+        <span>Entrega</span>
+        <select [(ngModel)]="dateFilter">
+          <option value="all">Todas</option>
+          <option value="today">Hoy</option>
+          <option value="tomorrow">Mañana</option>
+          <option value="week">Esta semana</option>
+          <option value="overdue">Atrasados</option>
+          <option value="no_date">Sin fecha</option>
+        </select>
+      </label>
+
+      <label>
+        <span>Cliente</span>
+        <select [(ngModel)]="clientFilter">
+          <option value="all">Todos</option>
+
+          @for (client of getClients(); track trackClient($index, client)) {
+            <option [value]="client">
+              {{ client }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <button
+        type="button"
+        class="filter-button"
+        (click)="clearFilters()"
+      >
+        Limpiar
+      </button>
+
+      <button
+        type="button"
+        class="export-button"
+        (click)="exportOrders()"
+      >
+        Exportar
+      </button>
+
+    </section>
+
+    <!-- ========================= -->
+    <!-- CONTENIDO PRINCIPAL -->
+    <!-- ========================= -->
+
+    <section class="content-grid">
+
+      <article class="orders-table-card">
+
+        <div class="tabs">
+          @for (tab of tabItems; track trackTab($index, tab)) {
+            <button
+              type="button"
+              [class.active]="statusFilter === tab.key"
+              (click)="setStatusFilter(tab.key)"
+            >
+              {{ tab.label }}
+              <b>{{ tab.count }}</b>
+            </button>
+          }
+        </div>
+
+        <div class="orders-list">
+
+          @for (order of filteredOrders; track trackOrder($index, order)) {
+            <article
+              class="order-row"
+              [class.selected-row]="selectedOrder?.id === order.id"
+              [ngClass]="[getOrderRowClass(order), getHealthClass(getOrderHealth(order))]"
+              (click)="selectOrder(order)"
+            >
+
+              <div class="order-main-cell">
+                <div class="order-number">
+                  <strong>{{ getOrderNumber(order) }}</strong>
+                  <span [ngClass]="getHealthClass(getOrderHealth(order))">
+                    {{ getOrderDeliveryLabel(order) }}
+                  </span>
+                </div>
+
+                <div class="order-client">
+                  <div class="avatar">
+                    {{ getClientInitials(getOrderClientName(order)) }}
+                  </div>
+
+                  <div>
+                    <strong>{{ getOrderClientName(order) }}</strong>
+                    <small>{{ getOrderMainLabel(order) }}</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="order-meta">
+                <span>Trabajo</span>
+                <strong>{{ getOrderMainLabel(order) }}</strong>
+                <small>{{ getOrderSubtitle(order) }}</small>
+              </div>
+
+              <div class="order-meta">
+                <span>Entrega</span>
+                <strong [class.danger-text]="isOrderOverdue(order)">
+                  {{ formatDate(order.due_date) }}
+                </strong>
+                <small>{{ getOrderDeliveryLabel(order) }}</small>
+              </div>
+
+              <div class="order-status-cell">
+                <span
+                  class="status-badge"
+                  [ngClass]="getStatusClass(order.status)"
+                >
+                  {{ getStatusLabel(order.status) }}
+                </span>
+
+                <div class="row-progress">
+                  <i [style.width]="getProgressWidth(order)"></i>
+                </div>
+
+                <small>{{ getProgressValue(order) }}% avance</small>
+              </div>
+
+              <div class="order-badges">
+                <span
+                  class="priority-badge"
+                  [ngClass]="getPriorityClass(order.priority)"
+                >
+                  {{ getPriorityLabel(order.priority) }}
+                </span>
+
+                <span
+                  class="payment-badge"
+                  [ngClass]="getPaymentStatusClass(order)"
+                >
+                  {{ getPaymentStatusLabel(order) }}
+                </span>
+              </div>
+
+              <div class="order-money">
+                <span>Total</span>
+                <strong>{{ money(order.final_price) }}</strong>
+                <small [class.debt]="hasDebt(order)">
+                  Pendiente {{ money(order.pending_amount) }}
+                </small>
+              </div>
+
+              <div class="order-actions">
+                <button
+                  type="button"
+                  title="Ver detalle"
+                  (click)="selectOrder(order); $event.stopPropagation()"
+                >
+                  👁
+                </button>
+
+                @if (canAdvance(order)) {
+                  <button
+                    type="button"
+                    title="Avanzar estado"
+                    [disabled]="updatingOrderId === order.id"
+                    (click)="advanceOrder(order); $event.stopPropagation()"
+                  >
+                    →
+                  </button>
+                }
+
+                <div class="menu-wrapper">
+                  <button
+                    type="button"
+                    title="Más acciones"
+                    (click)="toggleMenu(order, $event)"
+                  >
+                    ⋮
+                  </button>
+
+                  @if (openMenuOrderId === order.id) {
+                    <div class="actions-menu">
+
+                      <button
+                        type="button"
+                        (click)="selectOrder(order); closeMenu(); $event.stopPropagation()"
+                      >
+                        Ver detalle
+                      </button>
+
+                      @if (order.status === 'pending' || order.status === 'approved') {
+                        <button
+                          type="button"
+                          (click)="updateStatus(order, 'queued'); closeMenu(); $event.stopPropagation()"
+                        >
+                          Enviar a cola
+                        </button>
+                      }
+
+                      @if (order.status === 'queued') {
+                        <button
+                          type="button"
+                          (click)="updateStatus(order, 'printing'); closeMenu(); $event.stopPropagation()"
+                        >
+                          Iniciar impresión
+                        </button>
+                      }
+
+                      @if (order.status === 'printing' || order.status === 'in_production') {
+                        <button
+                          type="button"
+                          (click)="updateStatus(order, 'postprocessing'); closeMenu(); $event.stopPropagation()"
+                        >
+                          Pasar a postproceso
+                        </button>
+                      }
+
+                      @if (order.status === 'postprocessing') {
+                        <button
+                          type="button"
+                          (click)="updateStatus(order, 'ready'); closeMenu(); $event.stopPropagation()"
+                        >
+                          Marcar listo
+                        </button>
+                      }
+
+                      @if (order.status === 'ready') {
+                        <button
+                          type="button"
+                          (click)="updateStatus(order, 'delivered'); closeMenu(); $event.stopPropagation()"
+                        >
+                          Marcar entregado
+                        </button>
+                      }
+
+                      @if (order.status === 'cancelled') {
+                        <button
+                          type="button"
+                          (click)="updateStatus(order, 'pending'); closeMenu(); $event.stopPropagation()"
+                        >
+                          Reabrir pedido
+                        </button>
+                      }
+
+                      @if (canCancel(order)) {
+                        <button
+                          type="button"
+                          class="danger"
+                          (click)="updateStatus(order, 'cancelled'); closeMenu(); $event.stopPropagation()"
+                        >
+                          Cancelar
+                        </button>
+                      }
+
+                    </div>
+                  }
+                </div>
+              </div>
+
+            </article>
+          }
+
+          @if (filteredOrders.length === 0) {
+            <div class="empty-state-box">
+              No hay pedidos que coincidan con los filtros.
+            </div>
+          }
+
+        </div>
+
+      </article>
+
+      <!-- ========================= -->
+      <!-- DETALLE LATERAL -->
+      <!-- ========================= -->
+
+      <aside class="order-detail-card">
+
+        @if (selectedOrder) {
+
+          <div class="detail-header">
+            <div>
+              <span>Detalle operativo</span>
+              <h2>{{ getOrderNumber(selectedOrder) }}</h2>
+            </div>
+
+            <span
+              class="status-badge"
+              [ngClass]="getStatusClass(selectedOrder.status)"
+            >
+              {{ getStatusLabel(selectedOrder.status) }}
+            </span>
+          </div>
+
+          <div class="detail-client">
+            <div class="avatar">
+              {{ getClientInitials(getOrderClientName(selectedOrder)) }}
+            </div>
+
+            <div>
+              <span>Cliente</span>
+              <strong>{{ getOrderClientName(selectedOrder) }}</strong>
+              <small>{{ selectedOrder.client_email || 'Sin email' }}</small>
+              <small>{{ selectedOrder.client_phone || 'Sin teléfono' }}</small>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <h3>Qué se pidió</h3>
+            <p>{{ getOrderMainLabel(selectedOrder) }}</p>
+            <small>{{ getOrderTechnicalLabel(selectedOrder) }}</small>
+          </div>
+
+          <div class="detail-section">
+            <h3>Producción y entrega</h3>
+
+            <div class="detail-row">
+              <span>Entrega</span>
+              <strong [class.danger-text]="isOrderOverdue(selectedOrder)">
+                {{ formatDate(selectedOrder.due_date) }}
+              </strong>
+            </div>
+
+            <div class="detail-row">
+              <span>Estado</span>
+              <strong>{{ getStatusLabel(selectedOrder.status) }}</strong>
+            </div>
+
+            <div class="detail-row">
+              <span>Prioridad</span>
+              <strong>{{ getPriorityLabel(selectedOrder.priority) }}</strong>
+            </div>
+
+            <div class="detail-row">
+              <span>Avance</span>
+              <strong>{{ getProgressValue(selectedOrder) }}%</strong>
+            </div>
+
+            <div class="detail-progress">
+              <i [style.width]="getProgressWidth(selectedOrder)"></i>
+            </div>
+
+            <p class="action-hint">
+              Próxima acción: <strong>{{ getNextStatusLabel(selectedOrder) }}</strong>
+            </p>
+          </div>
+
+          <div class="detail-section">
+            <h3>Finanzas del pedido</h3>
+
+            <div class="detail-row">
+              <span>Total</span>
+              <strong>{{ money(selectedOrder.final_price) }}</strong>
+            </div>
+
+            <div class="detail-row">
+              <span>Pagado</span>
+              <strong>{{ money(selectedOrder.paid_amount) }}</strong>
+            </div>
+
+            <div class="detail-row">
+              <span>Pendiente</span>
+              <strong [class.danger-text]="hasDebt(selectedOrder)">
+                {{ money(selectedOrder.pending_amount) }}
+              </strong>
+            </div>
+
+            <div class="detail-total">
+              <span>Pago</span>
+              <strong>{{ getPaymentStatusLabel(selectedOrder) }}</strong>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <h3>Notas</h3>
+            <p>{{ selectedOrder.notes || 'Sin notas cargadas.' }}</p>
+          </div>
+
+          <div class="detail-actions">
+            @if (canAdvance(selectedOrder)) {
+              <button
+                type="button"
+                class="primary-button full"
+                [disabled]="updatingOrderId === selectedOrder.id"
+                (click)="advanceOrder(selectedOrder)"
+              >
+                {{ getNextStatusLabel(selectedOrder) }}
+              </button>
+            }
+
+            <button
+              type="button"
+              class="secondary-button"
+              (click)="openProduction()"
+            >
+              Ver producción
+            </button>
+
+            <button
+              type="button"
+              class="secondary-button"
+              (click)="openFinance()"
+            >
+              Ver finanzas
+            </button>
+
+            @if (canCancel(selectedOrder)) {
+              <button
+                type="button"
+                class="danger-button"
+                [disabled]="updatingOrderId === selectedOrder.id"
+                (click)="updateStatus(selectedOrder, 'cancelled')"
+              >
+                Cancelar pedido
+              </button>
+            }
+          </div>
+
+        } @else {
+
+          <div class="empty-detail">
+            <strong>Seleccioná un pedido</strong>
+            <p>Vas a ver cliente, trabajo, estado, entrega, prioridad, pago y acciones.</p>
+          </div>
+
+        }
+
+      </aside>
+
+    </section>
+
+    <!-- ========================= -->
+    <!-- ANÁLISIS INFERIOR -->
+    <!-- ========================= -->
+
+    <section class="bottom-grid">
+
+      <article class="bottom-card">
+        <h2>Pedidos por estado</h2>
+
+        <div class="donut-layout">
+          <div class="donut">
+            <div>
+              <strong>{{ orders.length }}</strong>
+              <span>Total</span>
+            </div>
+          </div>
+
+          <div class="legend">
+            <p><i class="yellow"></i> Pendientes <b>{{ getPendingCount() }}</b></p>
+            <p><i class="blue"></i> Producción <b>{{ getInProductionCount() }}</b></p>
+            <p><i class="purple-dot"></i> Listos <b>{{ getReadyCount() }}</b></p>
+            <p><i class="green-dot"></i> Entregados <b>{{ getDeliveredCount() }}</b></p>
+            <p><i class="red-dot"></i> Atrasados <b>{{ getOverdueCount() }}</b></p>
+            <p><i class="gray-dot"></i> Cancelados <b>{{ getCancelledCount() }}</b></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="bottom-card">
+        <h2>Entregas próximas</h2>
+
+        <div class="delivery-list">
+
+          @for (item of getUpcomingDeliveries(); track trackUpcomingDelivery($index, item)) {
+            <button
+              type="button"
+              [ngClass]="getHealthClass(item.health)"
+              (click)="selectOrder(item.order)"
+            >
+              <div>
+                <strong>{{ getOrderMainLabel(item.order) }}</strong>
+                <small>{{ getOrderClientName(item.order) }}</small>
+              </div>
+
+              <span>{{ item.label }}</span>
+            </button>
+          }
+
+          @if (getUpcomingDeliveries().length === 0) {
+            <div class="empty-mini">
+              No hay entregas próximas.
+            </div>
+          }
+
+        </div>
+      </article>
+
+      <article class="bottom-card performance-card">
+        <h2>Rendimiento de entregas</h2>
+
+        <div class="gauge">
+          <strong>{{ getOnTimeRate() }}%</strong>
+          <span>A tiempo</span>
+        </div>
+
+        <small>Basado en pedidos entregados.</small>
+      </article>
+
+      <article class="bottom-card">
+        <h2>Top clientes</h2>
+
+        <div class="top-clients">
+          @for (client of getTopClients(); track trackClientTotal($index, client)) {
+            <div>
+              <span>
+                {{ client.name }}
+                <small>{{ client.orders }} pedidos</small>
+              </span>
+
+              <strong>{{ money(client.total) }}</strong>
+            </div>
+          }
+        </div>
+      </article>
+
+    </section>
+
+  }
+
+</section>

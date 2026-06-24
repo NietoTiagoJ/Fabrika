@@ -1,0 +1,173 @@
+<section class="login-page">
+
+  <section class="login-brand">
+
+    <div class="brand-content">
+
+      <div class="brand-logo">
+        <div class="logo-mark">▰</div>
+
+        <div>
+          <h1>Pagina3D</h1>
+          <span>GESTIÓN PARA IMPRESIÓN 3D</span>
+        </div>
+      </div>
+
+      <div class="brand-title">
+        <h2>
+          Gestioná tu negocio<br>
+          <strong>de impresión 3D</strong>
+        </h2>
+
+        <p>
+          Controlá pedidos, producción, inventario, finanzas
+          y mucho más desde un solo lugar.
+        </p>
+      </div>
+
+      <div class="benefits">
+
+        <article>
+          <i>▣</i>
+          <div>
+            <strong>Más control</strong>
+            <span>Toda tu información siempre actualizada</span>
+          </div>
+        </article>
+
+        <article>
+          <i>#</i>
+          <div>
+            <strong>Más eficiencia</strong>
+            <span>Automatizá tareas y ahorrá tiempo</span>
+          </div>
+        </article>
+
+        <article>
+          <i>#</i>
+          <div>
+            <strong>Mejores decisiones</strong>
+            <span>Datos claros para hacer crecer tu negocio</span>
+          </div>
+        </article>
+
+        <article>
+          <i>▱</i>
+          <div>
+            <strong>Desde cualquier lugar</strong>
+            <span>Accedé desde el taller, la oficina o tu casa</span>
+          </div>
+        </article>
+
+      </div>
+
+      <div class="system-status">
+        <span></span>
+        <div>
+          <strong>Todos los sistemas operativos</strong>
+          <small>Última actualización: 24/05/2024 08:30</small>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="printer-visual"></div>
+
+  </section>
+
+  <section class="login-panel">
+
+    <button type="button" class="theme-button">
+      ☼ Modo claro
+    </button>
+
+    <div class="login-card">
+
+      <div class="lock-icon">
+        🔒
+      </div>
+
+      <div class="login-title">
+        <h2>Bienvenido de vuelta</h2>
+        <p>Ingresá tus credenciales para continuar</p>
+      </div>
+
+      <form (ngSubmit)="onSubmit()">
+
+        <label>Email</label>
+
+        <div class="input-box">
+          <span>✉</span>
+          <input
+            type="text"
+            name="username"
+            placeholder="tu@email.com"
+            [(ngModel)]="username"
+            required
+          />
+        </div>
+
+        <label>Contraseña</label>
+
+        <div class="input-box">
+          <span>🔒</span>
+          <input
+            [type]="showPassword ? 'text' : 'password'"
+            name="password"
+            placeholder="Tu contraseña"
+            [(ngModel)]="password"
+            required
+          />
+          <button type="button" (click)="togglePassword()">
+            👁
+          </button>
+        </div>
+
+        <div class="form-options">
+          <label class="remember">
+            <input type="checkbox" checked>
+            <span>Recordarme</span>
+          </label>
+
+          <a>¿Olvidaste tu contraseña?</a>
+        </div>
+
+        <button
+          type="submit"
+          class="login-button"
+          [disabled]="loading"
+        >
+          {{ loading ? 'Ingresando...' : 'Iniciar sesión' }}
+        </button>
+
+        @if (errorMessage) {
+          <span class="error">{{ errorMessage }}</span>
+        }
+
+        <div class="separator">
+          <span></span>
+          <p>o continúa con</p>
+          <span></span>
+        </div>
+
+        <button type="button" class="google-button">
+          <b>G</b>
+          Continuar con Google
+        </button>
+
+      </form>
+
+      <div class="contact">
+        ¿No tenés una cuenta?
+        <a>Contactanos</a>
+      </div>
+
+    </div>
+
+    <footer>
+      © 2024 Pagina3D. Todos los derechos reservados.
+    </footer>
+
+  </section>
+
+</section>

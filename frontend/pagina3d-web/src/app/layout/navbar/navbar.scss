@@ -1,0 +1,136 @@
+.navbar {
+  height: 78px;
+  background: #f4f7fb;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 36px;
+}
+
+.navbar-left,
+.navbar-right {
+  display: flex;
+  align-items: center;
+}
+
+.search-box {
+  width: 380px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.search-box span {
+  color: #64748b;
+  font-size: 18px;
+}
+
+.search-box input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.search-box input::placeholder {
+  color: #94a3b8;
+}
+
+.navbar-right {
+  gap: 14px;
+}
+
+.icon-button {
+  position: relative;
+  width: 43px;
+  height: 43px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 17px;
+  color: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+.icon-button:hover,
+.date-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09);
+}
+
+.icon-button.has-badge span {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #6d28d9;
+  color: white;
+  font-size: 10px;
+  line-height: 17px;
+  font-weight: 800;
+}
+
+.date-button {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 14px;
+  padding: 0 16px;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+.date-button span {
+  font-size: 16px;
+}
+
+.date-button strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.date-button small {
+  color: #64748b;
+}
+
+@media (max-width: 900px) {
+  .navbar {
+    padding: 0 18px;
+  }
+
+  .search-box {
+    width: 240px;
+  }
+
+  .date-button strong {
+    display: none;
+  }
+}
+
+@media (max-width: 650px) {
+  .search-box {
+    display: none;
+  }
+
+  .navbar {
+    justify-content: flex-end;
+  }
+}

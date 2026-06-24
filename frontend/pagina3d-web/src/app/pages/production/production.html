@@ -1,0 +1,614 @@
+<section class="production-page">
+
+  <header class="production-header">
+    <div>
+      <span class="eyebrow">Taller</span>
+      <h1>Producción</h1>
+      <p>
+        Cola de trabajo, impresoras, materiales reservados, bloqueos, fallas y avance operativo.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        class="secondary-button"
+        (click)="reload()"
+      >
+        Actualizar
+      </button>
+
+      <button
+        type="button"
+        class="secondary-button"
+        (click)="openCalendar()"
+      >
+        Calendario
+      </button>
+
+      <button
+        type="button"
+        class="primary-button"
+        (click)="openOrders()"
+      >
+        Ver pedidos
+      </button>
+    </div>
+  </header>
+
+  @if (successMessage) {
+    <div class="state-card success">
+      {{ successMessage }}
+    </div>
+  }
+
+  @if (loading) {
+
+    <div class="state-card">
+      Cargando producción...
+    </div>
+
+  } @else if (error) {
+
+    <div class="state-card error">
+      {{ error }}
+    </div>
+
+  } @else {
+
+    <!-- ========================= -->
+    <!-- KPIS -->
+    <!-- ========================= -->
+
+    <section class="summary-grid">
+
+      @for (kpi of kpis; track trackKpi($index, kpi)) {
+        <article
+          class="summary-card"
+          [ngClass]="getKpiClass(kpi.tone)"
+        >
+          <div>
+            <span>{{ kpi.label }}</span>
+            <strong>{{ kpi.value }}</strong>
+            <small>{{ kpi.helper }}</small>
+          </div>
+
+          <i>
+            @if (kpi.tone === 'success') {
+              ✓
+            } @else if (kpi.tone === 'danger') {
+              !
+            } @else if (kpi.tone === 'warning') {
+              ◷
+            } @else if (kpi.tone === 'blue') {
+              ▣
+            } @else {
+              ⬡
+            }
+          </i>
+        </article>
+      }
+
+    </section>
+
+    <!-- ========================= -->
+    <!-- FILTROS -->
+    <!-- ========================= -->
+
+    <section class="filters-card">
+
+      <div class="search-box">
+        <input
+          type="text"
+          placeholder="Buscar trabajo, cliente, pedido, impresora, material, estado o prioridad..."
+          [(ngModel)]="searchTerm"
+        />
+        <span>⌕</span>
+      </div>
+
+      <label>
+        <span>Estado</span>
+        <select [(ngModel)]="statusFilter">
+          <option value="all">Todos</option>
+          <option value="active">Activos</option>
+          <option value="queue">En cola</option>
+          <option value="printing">Imprimiendo</option>
+          <option value="postprocessing">Postproceso</option>
+          <option value="ready">Listos</option>
+          <option value="blocked">Bloqueados</option>
+          <option value="paused">Pausados</option>
+          <option value="failed">Fallidos</option>
+          <option value="finished">Finalizados</option>
+          <option value="cancelled">Cancelados</option>
+          <option value="without_printer">Sin impresora</option>
+        </select>
+      </label>
+
+      <label>
+        <span>Prioridad</span>
+        <select [(ngModel)]="priorityFilter">
+          <option value="all">Todas</option>
+          <option value="low">Baja</option>
+          <option value="normal">Normal</option>
+          <option value="high">Alta</option>
+          <option value="urgent">Urgente</option>
+        </select>
+      </label>
+
+      <label>
+        <span>Tipo</span>
+        <select [(ngModel)]="typeFilter">
+          <option value="all">Todos</option>
+          <option value="print">Impresión</option>
+          <option value="postprocess">Postproceso</option>
+          <option value="paint">Pintura</option>
+          <option value="assembly">Armado</option>
+          <option value="quality">Control</option>
+          <option value="other">Otro</option>
+        </select>
+      </label>
+
+      <label>
+        <span>Impresora</span>
+        <select [(ngModel)]="printerFilter">
+          <option value="all">Todas</option>
+
+          @for (printer of printers; track printer.id) {
+            <option [value]="printer.id">
+              {{ printer.name }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <button
+        type="button"
+        class="filter-button"
+        (click)="clearFilters()"
+      >
+        Limpiar
+      </button>
+
+      <button
+        type="button"
+        class="export-button"
+        (click)="exportProduction()"
+      >
+        Exportar
+      </button>
+
+    </section>
+
+    <!-- ========================= -->
+    <!-- MAIN -->
+    <!-- ========================= -->
+
+    <section class="main-layout">
+
+      <div class="left-column">
+
+        <article class="production-table-card">
+
+          <div class="table-header">
+            <div>
+              <h2>Cola de producción</h2>
+              <p>Trabajos ordenados para operar: qué se hace, máquina, material, progreso y bloqueo.</p>
+            </div>
+
+            <div class="table-actions-top">
+              <button
+                type="button"
+                (click)="openOrders()"
+              >
+                Pedidos
+              </button>
+
+              <button
+                type="button"
+                (click)="openMaterials()"
+              >
+                Inventario
+              </button>
+            </div>
+          </div>
+
+          <div class="tabs">
+            @for (tab of tabItems; track trackTab($index, tab)) {
+              <button
+                type="button"
+                [class.active]="statusFilter === tab.key"
+                (click)="setStatusFilter(tab.key)"
+              >
+                {{ tab.label }}
+                <b>{{ tab.count }}</b>
+              </button>
+            }
+          </div>
+
+          <div class="jobs-list">
+
+            @for (job of filteredJobs; track trackJob($index, job)) {
+              <article
+                class="job-row"
+                [class.selected-row]="selectedJob?.id === job.id"
+                [ngClass]="getHealthClass(getJobHealth(job))"
+                (click)="selectJob(job)"
+              >
+
+                <div class="job-main-cell">
+                  <div class="job-number">
+                    <strong>{{ getJobName(job) }}</strong>
+
+                    <span [ngClass]="getHealthClass(getJobHealth(job))">
+                      {{ getStatusLabel(job.status) }}
+                    </span>
+                  </div>
+
+                  <div class="job-client">
+                    <div class="avatar">
+                      ▣
+                    </div>
+
+                    <div>
+                      <strong>{{ getJobDescription(job) }}</strong>
+                      <small>
+                        {{ getJobClientName(job) }} · Pedido {{ getJobOrderNumber(job) }}
+                      </small>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="job-meta">
+                  <span>Tipo</span>
+                  <strong>{{ getJobTypeLabel(getJobType(job)) }}</strong>
+                  <small>{{ getJobOrigin(job) }}</small>
+                </div>
+
+                <div class="job-meta">
+                  <span>Impresora</span>
+                  <strong>{{ getJobPrinterName(job) }}</strong>
+                  <small>{{ getJobActionHint(job) }}</small>
+                </div>
+
+                <div class="job-meta">
+                  <span>Material</span>
+                  <strong>{{ getJobMaterialSummary(job) }}</strong>
+                  <small>{{ getEstimatedTime(job) }} estimado</small>
+                </div>
+
+                <div class="job-progress-cell">
+                  <div class="progress-head">
+                    <span>Progreso</span>
+                    <strong>{{ getJobProgress(job) }}%</strong>
+                  </div>
+
+                  <div class="progress-bar">
+                    <i [style.width]="getProgressWidth(job)"></i>
+                  </div>
+
+                  <small>
+                    Restante: {{ getRemainingTime(job) }}
+                  </small>
+                </div>
+
+                <div class="job-badges">
+                  <span
+                    class="priority-badge"
+                    [ngClass]="getPriorityClass(getJobPriority(job))"
+                  >
+                    {{ getPriorityLabel(getJobPriority(job)) }}
+                  </span>
+
+                  <span
+                    class="status-badge"
+                    [ngClass]="getStatusClass(job.status)"
+                  >
+                    {{ getStatusLabel(job.status) }}
+                  </span>
+                </div>
+
+              </article>
+            }
+
+            @if (filteredJobs.length === 0) {
+              <div class="empty-state-box">
+                No hay trabajos que coincidan con los filtros.
+              </div>
+            }
+
+          </div>
+
+        </article>
+
+        <!-- ========================= -->
+        <!-- BOTTOM CARDS -->
+        <!-- ========================= -->
+
+        <section class="bottom-grid">
+
+          <article class="bottom-card">
+            <h2>Próximas finalizaciones</h2>
+
+            <div class="finish-list">
+              @for (job of getUpcomingFinishes(); track trackJob($index, job)) {
+                <button
+                  type="button"
+                  [ngClass]="getHealthClass(getJobHealth(job))"
+                  (click)="selectJob(job)"
+                >
+                  <div>
+                    <strong>{{ getJobDescription(job) }}</strong>
+                    <small>{{ getJobName(job) }} · {{ getJobPrinterName(job) }}</small>
+                  </div>
+
+                  <span>{{ getRemainingTime(job) }}</span>
+                </button>
+              }
+
+              @if (getUpcomingFinishes().length === 0) {
+                <div class="empty-mini">
+                  No hay finalizaciones próximas.
+                </div>
+              }
+            </div>
+          </article>
+
+          <article class="bottom-card">
+            <h2>Cuellos de botella</h2>
+
+            <div class="bottleneck-list">
+              @for (item of bottlenecks; track trackBottleneck($index, item)) {
+                <div [ngClass]="getHealthClass(item.tone)">
+                  <div>
+                    <strong>{{ item.label }}</strong>
+                    <small>{{ item.helper }}</small>
+                  </div>
+
+                  <span>{{ item.value }}</span>
+                </div>
+              }
+            </div>
+          </article>
+
+          <article class="bottom-card alert-card">
+            <h2>Alertas de producción</h2>
+
+            <div class="alert-list">
+
+              @for (alert of alerts; track trackAlert($index, alert)) {
+                <button
+                  type="button"
+                  [ngClass]="getHealthClass(alert.tone)"
+                  (click)="applyAlert(alert)"
+                >
+                  <strong>{{ alert.title }}</strong>
+                  <small>{{ alert.description }}</small>
+                </button>
+              }
+
+            </div>
+          </article>
+
+        </section>
+
+      </div>
+
+      <!-- ========================= -->
+      <!-- SIDE COLUMN -->
+      <!-- ========================= -->
+
+      <aside class="side-column">
+
+        <article class="side-card capacity-card">
+          <div class="side-header">
+            <div>
+              <h2>Capacidad del taller</h2>
+              <p>Horas comprometidas contra capacidad mensual.</p>
+            </div>
+          </div>
+
+          <div class="capacity-circle">
+            <div>
+              <strong>{{ getCapacitySoldPercent() }}%</strong>
+              <span>usada</span>
+            </div>
+          </div>
+
+          <div class="capacity-grid">
+            <div>
+              <span>Comprometidas</span>
+              <strong>{{ number(getCommittedHours()) }} h</strong>
+            </div>
+
+            <div>
+              <span>Disponibles</span>
+              <strong>{{ number(getAvailableCapacityHours()) }} h</strong>
+            </div>
+          </div>
+        </article>
+
+        <article class="side-card">
+          <div class="side-header">
+            <div>
+              <h2>Estado de impresoras</h2>
+              <p>Máquinas activas, ocupadas y en mantenimiento.</p>
+            </div>
+
+            <button
+              type="button"
+              (click)="openReports()"
+            >
+              Ver
+            </button>
+          </div>
+
+          <div class="printer-list">
+            @for (item of getPrinterLoads(); track trackPrinterLoad($index, item)) {
+              <div>
+                <div>
+                  <strong>{{ item.printer.name }}</strong>
+                  <small>
+                    {{ item.activeJobs }} activos · {{ item.queuedJobs }} en cola
+                  </small>
+
+                  <div class="printer-load">
+                    <i [style.width.%]="item.loadPercent"></i>
+                  </div>
+                </div>
+
+                <span [ngClass]="getPrinterStatusClass(item.printer)">
+                  {{ getPrinterStatusLabel(item.status) }}
+                </span>
+              </div>
+            }
+
+            @if (printers.length === 0) {
+              <div class="empty-mini">
+                No hay impresoras cargadas.
+              </div>
+            }
+          </div>
+        </article>
+
+        <article class="side-card">
+          <div class="side-header">
+            <div>
+              <h2>Material comprometido</h2>
+              <p>Reservado y consumido por producción.</p>
+            </div>
+
+            <button
+              type="button"
+              (click)="openMaterials()"
+            >
+              Ver
+            </button>
+          </div>
+
+          <div class="material-list">
+            <div>
+              <span>Reservado activo</span>
+              <strong>{{ number(getMaterialCommittedTotal()) }} g</strong>
+            </div>
+
+            <div>
+              <span>Consumido</span>
+              <strong>{{ number(getMaterialConsumedTotal()) }} g</strong>
+            </div>
+
+            <div>
+              <span>Reservas activas</span>
+              <strong>{{ getActiveReservationsCount() }}</strong>
+            </div>
+          </div>
+        </article>
+
+        <article class="side-card selected-detail">
+          <div class="side-header">
+            <div>
+              <h2>Trabajo seleccionado</h2>
+              <p>Detalle operativo para tomar acción.</p>
+            </div>
+          </div>
+
+          @if (selectedJob) {
+
+            <div class="selected-job-title">
+              <strong>{{ getJobDescription(selectedJob) }}</strong>
+              <span>{{ getJobName(selectedJob) }}</span>
+            </div>
+
+            <div class="selected-status-row">
+              <span
+                class="status-badge"
+                [ngClass]="getStatusClass(selectedJob.status)"
+              >
+                {{ getStatusLabel(selectedJob.status) }}
+              </span>
+
+              <span
+                class="priority-badge"
+                [ngClass]="getPriorityClass(getJobPriority(selectedJob))"
+              >
+                {{ getPriorityLabel(getJobPriority(selectedJob)) }}
+              </span>
+            </div>
+
+            <div class="selected-progress">
+              <div>
+                <span>Avance</span>
+                <strong>{{ getJobProgress(selectedJob) }}%</strong>
+              </div>
+
+              <div class="progress-bar">
+                <i [style.width]="getProgressWidth(selectedJob)"></i>
+              </div>
+            </div>
+
+            <div class="selected-info-grid">
+              <div>
+                <span>Pedido</span>
+                <strong>{{ getJobOrderNumber(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Cliente</span>
+                <strong>{{ getJobClientName(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Impresora</span>
+                <strong>{{ getJobPrinterName(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Material</span>
+                <strong>{{ getJobMaterialSummary(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Estimado</span>
+                <strong>{{ getEstimatedTime(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Restante</span>
+                <strong>{{ getRemainingTime(selectedJob) }}</strong>
+              </div>
+            </div>
+
+            <div class="action-hint">
+              <strong>Acción sugerida</strong>
+              <p>{{ getJobActionHint(selectedJob) }}</p>
+            </div>
+
+            @if (selectedJob.blocked_reason) {
+              <div class="blocked-box">
+                <strong>Motivo de bloqueo</strong>
+                <p>{{ selectedJob.blocked_reason }}</p>
+              </div>
+            }
+
+            @if (selectedJob.notes) {
+              <div class="notes-box">
+                <strong>Notas</strong>
+                <p>{{ selectedJob.notes }}</p>
+              </div>
+            }
+
+          } @else {
+
+            <div class="empty-mini">
+              No hay trabajo seleccionado.
+            </div>
+
+          }
+        </article>
+
+      </aside>
+
+    </section>
+
+  }
+
+</section>

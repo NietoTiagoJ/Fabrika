@@ -1,0 +1,315 @@
+<section class="settings-page">
+
+  <header class="page-header">
+
+    <div>
+      <h1>Configuración</h1>
+      <p>Configura los aspectos clave de tu empresa y sistema.</p>
+    </div>
+
+    <button class="help-button">
+      Centro de ayuda
+    </button>
+
+  </header>
+
+  <!-- EMPRESA -->
+
+  <section class="settings-section">
+
+    <h2>Empresa</h2>
+
+    <div class="cards-grid four">
+
+      <article class="card">
+
+        <h3>Empresa</h3>
+
+        <div class="company-card">
+
+          <div class="company-logo">
+            P3D
+          </div>
+
+          <div>
+
+            <label>Nombre comercial</label>
+            <strong>{{ company.name }}</strong>
+
+            <label>Razón social</label>
+            <strong>{{ company.legal_name }}</strong>
+
+            <label>CUIT</label>
+            <strong>{{ company.tax_id }}</strong>
+
+          </div>
+
+        </div>
+
+        <button class="card-button">
+          Editar información
+        </button>
+
+      </article>
+
+      <article class="card">
+
+        <h3>Idioma</h3>
+
+        <select>
+          <option>{{ language }}</option>
+        </select>
+
+      </article>
+
+      <article class="card">
+
+        <h3>Monedas habilitadas</h3>
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>Moneda</th>
+              <th>Símbolo</th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            @for(currency of currencies; track currency.name) {
+
+              <tr>
+                <td>{{ currency.name }}</td>
+                <td>{{ currency.symbol }}</td>
+              </tr>
+
+            }
+
+          </tbody>
+
+        </table>
+
+        <button class="card-button">
+          Gestionar monedas
+        </button>
+
+      </article>
+
+      <article class="card">
+
+        <h3>Impuestos</h3>
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>Impuesto</th>
+              <th>Alícuota</th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            @for(tax of taxes; track tax.name) {
+
+              <tr>
+                <td>{{ tax.name }}</td>
+                <td>{{ tax.value }}</td>
+              </tr>
+
+            }
+
+          </tbody>
+
+        </table>
+
+        <button class="card-button">
+          Ver impuestos
+        </button>
+
+      </article>
+
+    </div>
+
+  </section>
+
+  <!-- OPERACION -->
+
+  <section class="settings-section">
+
+    <h2>Operación</h2>
+
+    <div class="cards-grid three">
+
+      <article class="card">
+
+        <h3>Almacenes</h3>
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>Almacén</th>
+              <th>Ubicación</th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            @for(warehouse of warehouses; track warehouse.name) {
+
+              <tr>
+                <td>{{ warehouse.name }}</td>
+                <td>{{ warehouse.location }}</td>
+              </tr>
+
+            }
+
+          </tbody>
+
+        </table>
+
+        <button class="card-button">
+          Gestionar almacenes
+        </button>
+
+      </article>
+
+      <article class="card">
+
+        <h3>Numeración</h3>
+
+        <table>
+          <tbody>
+            <tr>
+              <td>Pedidos</td>
+              <td>PED-000001</td>
+            </tr>
+
+            <tr>
+              <td>Presupuestos</td>
+              <td>PRE-000001</td>
+            </tr>
+
+            <tr>
+              <td>Facturas</td>
+              <td>FAC-000001</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <button class="card-button">
+          Editar numeración
+        </button>
+
+      </article>
+
+      <article class="card">
+
+        <h3>Usuarios y roles</h3>
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>Usuario</th>
+              <th>Rol</th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            @for(user of users; track user.name) {
+
+              <tr>
+                <td>{{ user.name }}</td>
+                <td>{{ user.role }}</td>
+              </tr>
+
+            }
+
+          </tbody>
+
+        </table>
+
+        <button class="card-button">
+          Gestionar usuarios
+        </button>
+
+      </article>
+
+    </div>
+
+  </section>
+
+  <!-- CONECTIVIDAD -->
+
+  <section class="settings-section">
+
+    <h2>Conectividad</h2>
+
+    <div class="cards-grid four">
+
+      <article class="card">
+        <h3>Integraciones</h3>
+
+        <ul>
+          <li>Mercado Pago</li>
+          <li>Google Drive</li>
+          <li>WhatsApp</li>
+          <li>SMTP</li>
+        </ul>
+
+        <button class="card-button">
+          Gestionar integraciones
+        </button>
+      </article>
+
+      <article class="card">
+        <h3>Notificaciones</h3>
+
+        <ul>
+          <li>Email</li>
+          <li>WhatsApp</li>
+          <li>Alertas sistema</li>
+        </ul>
+
+        <button class="card-button">
+          Configurar notificaciones
+        </button>
+      </article>
+
+      <article class="card">
+        <h3>Automatizaciones</h3>
+
+        <ul>
+          <li>Stock bajo</li>
+          <li>Presupuesto aprobado</li>
+          <li>Pedido entregado</li>
+        </ul>
+
+        <button class="card-button">
+          Gestionar automatizaciones
+        </button>
+      </article>
+
+      <article class="card">
+        <h3>API</h3>
+
+        <p>Clave API</p>
+
+        <code>
+          pk_live_************************
+        </code>
+
+        <button class="card-button">
+          Gestionar API
+        </button>
+      </article>
+
+    </div>
+
+  </section>
+
+</section>

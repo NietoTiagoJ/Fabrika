@@ -1,0 +1,907 @@
+<section class="calendar-page">
+
+  <header class="calendar-header">
+    <div>
+      <h1>Calendario</h1>
+      <p>Visualizá y gestioná entregas, pagos, cobros, producción, tareas y eventos del negocio.</p>
+    </div>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        class="primary-btn"
+        (click)="openEventForm()"
+      >
+        ＋ Nuevo evento
+      </button>
+
+      <button
+        type="button"
+        class="secondary-btn"
+        (click)="goToToday()"
+      >
+        Hoy
+      </button>
+
+      <button
+        type="button"
+        class="secondary-icon-btn"
+        (click)="previousMonth()"
+      >
+        ‹
+      </button>
+
+      <button
+        type="button"
+        class="secondary-icon-btn"
+        (click)="nextMonth()"
+      >
+        ›
+      </button>
+
+      <input
+        type="month"
+        [(ngModel)]="selectedMonth"
+        (change)="changeMonth()"
+      />
+    </div>
+  </header>
+
+  <div
+    *ngIf="loading"
+    class="state-card"
+  >
+    Cargando calendario operativo...
+  </div>
+
+  <div
+    *ngIf="error"
+    class="error-card"
+  >
+    {{ error }}
+  </div>
+
+  <!-- ========================= -->
+  <!-- FILTROS PRINCIPALES -->
+  <!-- ========================= -->
+
+  <section class="top-filter-grid">
+
+    <button
+      type="button"
+      class="filter-tile"
+      [class.active]="typeFilters.business_event || typeFilters.other"
+      (click)="toggleBusinessFilter()"
+    >
+      <div class="tile-icon violet">✦</div>
+
+      <div class="tile-content">
+        <strong>Eventos del negocio</strong>
+        <span>{{ businessEventsCount }} eventos</span>
+      </div>
+
+      <div
+        class="tile-check"
+        [class.checked]="typeFilters.business_event || typeFilters.other"
+      >
+        ✓
+      </div>
+    </button>
+
+    <button
+      type="button"
+      class="filter-tile"
+      [class.active]="typeFilters.order_delivery"
+      (click)="toggleTypeFilter('order_delivery')"
+    >
+      <div class="tile-icon green">▣</div>
+
+      <div class="tile-content">
+        <strong>Entregas</strong>
+        <span>{{ deliveryCount }} entregas</span>
+      </div>
+
+      <div
+        class="tile-check"
+        [class.checked]="typeFilters.order_delivery"
+      >
+        ✓
+      </div>
+    </button>
+
+    <button
+      type="button"
+      class="filter-tile"
+      [class.active]="typeFilters.payment || typeFilters.collection"
+      (click)="togglePaymentCollectionFilter()"
+    >
+      <div class="tile-icon orange">$</div>
+
+      <div class="tile-content">
+        <strong>Pagos y cobros</strong>
+        <span>{{ paymentAndCollectionCount }} movimientos</span>
+      </div>
+
+      <div
+        class="tile-check"
+        [class.checked]="typeFilters.payment || typeFilters.collection"
+      >
+        ✓
+      </div>
+    </button>
+
+    <button
+      type="button"
+      class="filter-tile"
+      [class.active]="typeFilters.production"
+      (click)="toggleTypeFilter('production')"
+    >
+      <div class="tile-icon blue">⚙</div>
+
+      <div class="tile-content">
+        <strong>Producción</strong>
+        <span>{{ productionCount }} eventos</span>
+      </div>
+
+      <div
+        class="tile-check"
+        [class.checked]="typeFilters.production"
+      >
+        ✓
+      </div>
+    </button>
+
+    <button
+      type="button"
+      class="filter-tile"
+      [class.active]="typeFilters.internal_task || typeFilters.maintenance"
+      (click)="toggleReminderFilter()"
+    >
+      <div class="tile-icon gray">🔔</div>
+
+      <div class="tile-content">
+        <strong>Recordatorios</strong>
+        <span>{{ remindersCount }} alertas</span>
+      </div>
+
+      <div
+        class="tile-check"
+        [class.checked]="typeFilters.internal_task || typeFilters.maintenance"
+      >
+        ✓
+      </div>
+    </button>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- FILTROS POR ÁREA -->
+  <!-- ========================= -->
+
+  <section class="area-filter-card">
+    <div class="area-filter-head">
+      <strong>Áreas</strong>
+      <button
+        type="button"
+        class="link-btn"
+        (click)="enableAllFilters()"
+      >
+        Mostrar todo
+      </button>
+    </div>
+
+    <div class="area-filter-list">
+
+      <button
+        type="button"
+        [class.active]="areaFilters.commercial"
+        (click)="toggleAreaFilter('commercial')"
+      >
+        Comercial
+      </button>
+
+      <button
+        type="button"
+        [class.active]="areaFilters.finance"
+        (click)="toggleAreaFilter('finance')"
+      >
+        Finanzas
+      </button>
+
+      <button
+        type="button"
+        [class.active]="areaFilters.production"
+        (click)="toggleAreaFilter('production')"
+      >
+        Producción
+      </button>
+
+      <button
+        type="button"
+        [class.active]="areaFilters.logistics"
+        (click)="toggleAreaFilter('logistics')"
+      >
+        Logística
+      </button>
+
+      <button
+        type="button"
+        [class.active]="areaFilters.maintenance"
+        (click)="toggleAreaFilter('maintenance')"
+      >
+        Mantenimiento
+      </button>
+
+      <button
+        type="button"
+        [class.active]="areaFilters.admin"
+        (click)="toggleAreaFilter('admin')"
+      >
+        Administración
+      </button>
+
+      <button
+        type="button"
+        [class.active]="areaFilters.general"
+        (click)="toggleAreaFilter('general')"
+      >
+        General
+      </button>
+
+    </div>
+  </section>
+
+  <!-- ========================= -->
+  <!-- LAYOUT PRINCIPAL -->
+  <!-- ========================= -->
+
+  <section class="calendar-layout">
+
+    <article class="calendar-main-card">
+
+      <div class="calendar-tabs">
+        <button
+          type="button"
+          [class.active]="viewMode === 'month'"
+          (click)="setViewMode('month')"
+        >
+          Mes
+        </button>
+
+        <button
+          type="button"
+          [class.active]="viewMode === 'day'"
+          (click)="setViewMode('day')"
+        >
+          Día
+        </button>
+
+        <button
+          type="button"
+          [class.active]="viewMode === 'agenda'"
+          (click)="setViewMode('agenda')"
+        >
+          Agenda
+        </button>
+      </div>
+
+      <!-- ========================= -->
+      <!-- VISTA MES -->
+      <!-- ========================= -->
+
+      <ng-container *ngIf="viewMode === 'month'">
+
+        <div class="weekdays">
+          <span *ngFor="let day of weekdays">
+            {{ day }}
+          </span>
+        </div>
+
+        <div class="month-grid">
+
+          <button
+            type="button"
+            *ngFor="let day of calendarDays; trackBy: trackDay"
+            class="day-cell"
+            [class.outside]="!day.isCurrentMonth"
+            [class.today]="day.isToday"
+            [class.selected]="day.isSelected"
+            (click)="selectDate(day.dateKey)"
+          >
+            <div class="day-number-row">
+              <strong>{{ day.dayNumber }}</strong>
+
+              <span
+                *ngIf="day.events.length > 0"
+                class="day-count"
+              >
+                {{ day.events.length }}
+              </span>
+            </div>
+
+            <div class="day-event-stack">
+
+              <article
+                *ngFor="let event of getEventsForDay(day); trackBy: trackEvent"
+                class="day-event-card"
+                [ngClass]="getEventTypeClass(event.type)"
+              >
+                <div class="day-event-head">
+                  <div class="event-title-wrap">
+                    <i class="event-point"></i>
+                    <strong>{{ getCompactEventTitle(event) }}</strong>
+                  </div>
+                </div>
+
+                <span
+                  class="day-event-subtitle"
+                  *ngIf="event.subtitle"
+                >
+                  {{ event.subtitle }}
+                </span>
+
+                <small class="day-event-time">
+                  {{ getEventTimeLabel(event) }}
+                </small>
+              </article>
+
+              <small
+                *ngIf="getRemainingEventsCount(day) > 0"
+                class="more-events"
+              >
+                +{{ getRemainingEventsCount(day) }} más
+              </small>
+
+            </div>
+          </button>
+
+        </div>
+
+      </ng-container>
+
+      <!-- ========================= -->
+      <!-- VISTA DÍA -->
+      <!-- ========================= -->
+
+      <ng-container *ngIf="viewMode === 'day'">
+
+        <section class="focus-day-view">
+
+          <header class="focus-day-header">
+            <div>
+              <h2>{{ selectedDateLabel }}</h2>
+              <p>{{ selectedDayEvents.length }} eventos para este día</p>
+            </div>
+
+            <button
+              type="button"
+              class="small-outline-btn"
+              (click)="openEventForm('internal_task')"
+            >
+              + Evento del día
+            </button>
+          </header>
+
+          <div class="focus-events-list">
+
+            <article
+              *ngFor="let event of selectedDayEvents; trackBy: trackEvent"
+              class="focus-event-card"
+              [ngClass]="[getEventTypeClass(event.type), getEventStatusClass(event.status)]"
+            >
+              <div class="focus-event-left">
+                <div class="focus-event-icon">
+                  {{ getEventTypeSingularLabel(event.type).charAt(0) }}
+                </div>
+              </div>
+
+              <div class="focus-event-content">
+
+                <div class="focus-event-top">
+                  <strong>{{ event.title }}</strong>
+
+                  <span
+                    class="status-pill"
+                    [ngClass]="getEventStatusClass(event.status)"
+                  >
+                    {{ getEventStatusLabel(event.status) }}
+                  </span>
+                </div>
+
+                <span class="focus-event-subtitle">
+                  {{ event.subtitle || getEventTypeSingularLabel(event.type) }}
+                </span>
+
+                <p *ngIf="event.description">
+                  {{ event.description }}
+                </p>
+
+                <div class="focus-event-meta">
+                  <span>{{ getEventTimeLabel(event) }}</span>
+
+                  <span *ngIf="event.amount">
+                    {{ formatMoney(event.amount) }}
+                  </span>
+
+                  <span>
+                    {{ getEventTypeSingularLabel(event.type) }}
+                  </span>
+
+                  <span>
+                    {{ getEventAreaLabel(event.area) }}
+                  </span>
+
+                  <span *ngIf="event.is_recurring">
+                    Recurrente
+                  </span>
+                </div>
+
+                <div class="event-actions-row">
+
+                  <button
+                    type="button"
+                    class="small-outline-btn"
+                    *ngIf="event.target_path || event.source !== 'manual'"
+                    (click)="openEventTarget(event)"
+                  >
+                    Abrir origen
+                  </button>
+
+                  <button
+                    type="button"
+                    class="small-outline-btn success-action"
+                    *ngIf="event.event_id && event.status !== 'completed' && event.status !== 'cancelled'"
+                    (click)="completeManualEvent(event)"
+                  >
+                    Completar
+                  </button>
+
+                  <button
+                    type="button"
+                    class="small-outline-btn danger-action"
+                    *ngIf="event.source === 'manual' && event.event_id"
+                    (click)="deleteManualEvent(event)"
+                  >
+                    Cancelar
+                  </button>
+
+                </div>
+
+              </div>
+            </article>
+
+            <div
+              *ngIf="selectedDayEvents.length === 0"
+              class="empty-state-box"
+            >
+              No hay eventos para este día.
+            </div>
+
+          </div>
+        </section>
+
+      </ng-container>
+
+      <!-- ========================= -->
+      <!-- VISTA AGENDA -->
+      <!-- ========================= -->
+
+      <ng-container *ngIf="viewMode === 'agenda'">
+
+        <section class="agenda-view">
+
+          <div class="agenda-list">
+
+            <article
+              *ngFor="let event of agendaEvents; trackBy: trackEvent"
+              class="agenda-item"
+              [ngClass]="getEventTypeClass(event.type)"
+            >
+              <div
+                class="agenda-date-box"
+                (click)="selectDate(event.date)"
+              >
+                <span>{{ getMonthShort(event.date) }}</span>
+                <strong>{{ getDayNumberFromDate(event.date) }}</strong>
+              </div>
+
+              <div class="agenda-item-content">
+                <strong>{{ event.title }}</strong>
+                <span>{{ event.subtitle || getEventTypeSingularLabel(event.type) }}</span>
+
+                <div class="agenda-meta">
+                  <small>{{ getEventTimeLabel(event) }}</small>
+
+                  <small *ngIf="event.amount">
+                    {{ formatMoney(event.amount) }}
+                  </small>
+
+                  <small>{{ getEventAreaLabel(event.area) }}</small>
+
+                  <small *ngIf="event.is_recurring">
+                    Recurrente
+                  </small>
+                </div>
+              </div>
+
+              <div class="agenda-item-side">
+                <span
+                  class="type-chip"
+                  [ngClass]="getEventTypeClass(event.type)"
+                >
+                  {{ getEventTypeSingularLabel(event.type) }}
+                </span>
+
+                <span
+                  class="status-pill"
+                  [ngClass]="getEventStatusClass(event.status)"
+                >
+                  {{ getEventStatusLabel(event.status) }}
+                </span>
+
+                <div class="agenda-actions">
+
+                  <button
+                    type="button"
+                    class="mini-action-btn"
+                    *ngIf="event.target_path || event.source !== 'manual'"
+                    (click)="openEventTarget(event)"
+                  >
+                    Abrir
+                  </button>
+
+                  <button
+                    type="button"
+                    class="mini-action-btn"
+                    *ngIf="event.event_id && event.status !== 'completed' && event.status !== 'cancelled'"
+                    (click)="completeManualEvent(event)"
+                  >
+                    Completar
+                  </button>
+
+                </div>
+              </div>
+            </article>
+
+            <div
+              *ngIf="agendaEvents.length === 0"
+              class="empty-state-box"
+            >
+              No hay eventos en agenda.
+            </div>
+
+          </div>
+        </section>
+
+      </ng-container>
+
+      <footer class="calendar-legend">
+        <span><i class="legend-dot delivery"></i> Entregas</span>
+        <span><i class="legend-dot payment"></i> Pagos y cobros</span>
+        <span><i class="legend-dot task"></i> Recordatorios / tareas</span>
+        <span><i class="legend-dot production"></i> Producción</span>
+        <span><i class="legend-dot event"></i> Eventos del negocio</span>
+      </footer>
+
+    </article>
+
+    <!-- ========================= -->
+    <!-- SIDEBAR DEL CALENDARIO -->
+    <!-- ========================= -->
+
+    <aside class="calendar-sidebar">
+
+      <article class="side-card upcoming-card">
+
+        <div class="side-card-head">
+          <h3>Próximos eventos</h3>
+
+          <button
+            type="button"
+            class="link-btn"
+            (click)="setViewMode('agenda')"
+          >
+            Ver agenda
+          </button>
+        </div>
+
+        <div class="upcoming-list">
+
+          <article
+            *ngFor="let event of upcomingEvents; trackBy: trackEvent"
+            class="upcoming-item"
+            (click)="selectDate(event.date)"
+          >
+            <div class="upcoming-date-box">
+              <span>{{ getMonthShort(event.date) }}</span>
+              <strong>{{ getDayNumberFromDate(event.date) }}</strong>
+            </div>
+
+            <div class="upcoming-content">
+              <strong>{{ event.title }}</strong>
+
+              <div class="upcoming-meta">
+                <span>{{ getEventTimeLabel(event) }}</span>
+
+                <span
+                  class="type-chip"
+                  [ngClass]="getEventTypeClass(event.type)"
+                >
+                  {{ getEventTypeSingularLabel(event.type) }}
+                </span>
+
+                <span
+                  class="status-pill"
+                  [ngClass]="getEventStatusClass(event.status)"
+                >
+                  {{ getEventStatusLabel(event.status) }}
+                </span>
+              </div>
+            </div>
+          </article>
+
+          <div
+            *ngIf="upcomingEvents.length === 0"
+            class="empty-mini-box"
+          >
+            No hay próximos eventos.
+          </div>
+
+        </div>
+      </article>
+
+      <article class="side-card mini-calendar-card">
+
+        <div class="side-card-head">
+          <h3>Vista mensual</h3>
+
+          <div class="mini-nav">
+            <button
+              type="button"
+              class="mini-nav-btn"
+              (click)="previousMonth()"
+            >
+              ‹
+            </button>
+
+            <strong>{{ selectedMonthLabel }}</strong>
+
+            <button
+              type="button"
+              class="mini-nav-btn"
+              (click)="nextMonth()"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+
+        <div class="mini-weekdays">
+          <span *ngFor="let day of weekdays">
+            {{ day }}
+          </span>
+        </div>
+
+        <div class="mini-grid">
+
+          <button
+            type="button"
+            *ngFor="let day of calendarDays; trackBy: trackDay"
+            class="mini-day"
+            [class.outside]="!day.isCurrentMonth"
+            [class.selected]="day.isSelected"
+            [class.today]="day.isToday"
+            (click)="selectDate(day.dateKey)"
+          >
+            <span>{{ day.dayNumber }}</span>
+            <i *ngIf="day.events.length > 0"></i>
+          </button>
+
+        </div>
+      </article>
+
+    </aside>
+
+  </section>
+
+  <!-- ========================= -->
+  <!-- SYNC CARD -->
+  <!-- ========================= -->
+
+  <section class="sync-card">
+    <div class="sync-card-content">
+      <div class="sync-icon">🗓</div>
+
+      <div>
+        <strong>Sincronizá tu calendario</strong>
+        <p>Más adelante vas a poder conectar Google Calendar, notificaciones y recordatorios automáticos.</p>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="small-outline-btn"
+    >
+      Próximamente
+    </button>
+  </section>
+
+  <!-- ========================= -->
+  <!-- MODAL NUEVO EVENTO -->
+  <!-- ========================= -->
+
+  <div
+    *ngIf="showEventForm"
+    class="modal-backdrop"
+  >
+    <section class="event-modal">
+
+      <header class="modal-head">
+        <div>
+          <h2>Nuevo evento</h2>
+          <p>Agregá una tarea, recordatorio, mantenimiento o evento comercial.</p>
+        </div>
+
+        <button
+          type="button"
+          class="close-btn"
+          (click)="closeEventForm()"
+        >
+          ×
+        </button>
+      </header>
+
+      <form
+        class="event-form"
+        (ngSubmit)="saveManualEvent()"
+      >
+
+        <div
+          *ngIf="eventFormError"
+          class="error-card compact"
+        >
+          {{ eventFormError }}
+        </div>
+
+        <div class="form-grid">
+
+          <label>
+            <span>Tipo</span>
+            <select
+              name="type"
+              [(ngModel)]="manualEventForm.type"
+            >
+              <option value="internal_task">Tarea interna</option>
+              <option value="maintenance">Mantenimiento</option>
+              <option value="business_event">Evento comercial</option>
+              <option value="production">Producción</option>
+              <option value="other">Otro</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Área</span>
+            <select
+              name="area"
+              [(ngModel)]="manualEventForm.area"
+            >
+              <option value="commercial">Comercial</option>
+              <option value="finance">Finanzas</option>
+              <option value="production">Producción</option>
+              <option value="logistics">Logística</option>
+              <option value="maintenance">Mantenimiento</option>
+              <option value="admin">Administración</option>
+              <option value="general">General</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Fecha</span>
+            <input
+              name="date"
+              type="date"
+              [(ngModel)]="manualEventForm.date"
+            />
+          </label>
+
+          <label>
+            <span>Hora</span>
+            <input
+              name="time"
+              type="time"
+              [(ngModel)]="manualEventForm.time"
+            />
+          </label>
+
+          <label>
+            <span>Monto estimado</span>
+            <input
+              name="amount"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Opcional"
+              [(ngModel)]="manualEventForm.amount"
+            />
+          </label>
+
+          <label>
+            <span>Repetición</span>
+            <select
+              name="recurrence_type"
+              [(ngModel)]="manualEventForm.recurrence_type"
+            >
+              <option value="none">No se repite</option>
+              <option value="daily">Diario</option>
+              <option value="weekly">Semanal</option>
+              <option value="monthly">Mensual</option>
+              <option value="yearly">Anual</option>
+            </select>
+          </label>
+
+          <label *ngIf="manualEventForm.recurrence_type !== 'none'">
+            <span>Intervalo</span>
+            <input
+              name="recurrence_interval"
+              type="number"
+              min="1"
+              step="1"
+              [(ngModel)]="manualEventForm.recurrence_interval"
+            />
+          </label>
+
+          <label *ngIf="manualEventForm.recurrence_type !== 'none'">
+            <span>Repetir hasta</span>
+            <input
+              name="recurrence_until"
+              type="date"
+              [(ngModel)]="manualEventForm.recurrence_until"
+            />
+          </label>
+
+          <label class="full-field">
+            <span>Título</span>
+            <input
+              name="title"
+              type="text"
+              placeholder="Ej: mantenimiento, reunión, feria, llamar cliente"
+              [(ngModel)]="manualEventForm.title"
+            />
+          </label>
+
+          <label class="full-field">
+            <span>Descripción</span>
+            <textarea
+              name="description"
+              rows="3"
+              placeholder="Notas internas del evento..."
+              [(ngModel)]="manualEventForm.description"
+            ></textarea>
+          </label>
+
+        </div>
+
+        <footer class="modal-actions">
+          <button
+            type="button"
+            class="secondary-btn"
+            (click)="closeEventForm()"
+          >
+            Cancelar
+          </button>
+
+          <button
+            type="submit"
+            class="primary-btn"
+            [disabled]="savingEvent"
+          >
+            {{ savingEvent ? 'Guardando...' : 'Guardar evento' }}
+          </button>
+        </footer>
+
+      </form>
+
+    </section>
+  </div>
+
+</section>

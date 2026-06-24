@@ -1,0 +1,112 @@
+<div class="printers-page">
+
+  <div class="header">
+
+    <div>
+      <h1>Impresoras</h1>
+      <p>Gestión de impresoras 3D.</p>
+    </div>
+
+    <button
+      class="new-btn"
+      (click)="showForm = !showForm"
+    >
+      {{ showForm ? 'Cancelar' : 'Nueva impresora' }}
+    </button>
+
+  </div>
+
+  @if (showForm) {
+
+    <div class="form-card">
+
+      <h2>Nueva impresora</h2>
+
+      <label>Nombre</label>
+      <input [(ngModel)]="newPrinter.name">
+
+      <label>Modelo</label>
+      <input [(ngModel)]="newPrinter.model">
+
+      <label>Potencia (W)</label>
+      <input
+        type="number"
+        [(ngModel)]="newPrinter.power_consumption_w"
+      >
+
+      <label>Costo máquina/hora</label>
+      <input
+        type="number"
+        [(ngModel)]="newPrinter.machine_cost_per_hour"
+      >
+
+      <label>Mantenimiento/hora</label>
+      <input
+        type="number"
+        [(ngModel)]="newPrinter.maintenance_cost_per_hour"
+      >
+
+      <button
+        type="button"
+        (click)="createPrinter()"
+        [disabled]="saving"
+      >
+        {{ saving ? 'Guardando...' : 'Guardar impresora' }}
+      </button>
+
+    </div>
+
+  }
+
+  @if (loading) {
+
+    <p>Cargando impresoras...</p>
+
+  } @else {
+
+    <div class="table-card">
+
+      <table>
+
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>Modelo</th>
+            <th>Estado</th>
+            <th>Potencia</th>
+            <th>Máquina/h</th>
+            <th>Mantenimiento/h</th>
+          </tr>
+        </thead>
+
+        <tbody>
+
+          @for (printer of printers; track printer.id) {
+
+            <tr>
+
+              <td>{{ printer.name }}</td>
+
+              <td>{{ printer.model }}</td>
+
+              <td>{{ printer.status }}</td>
+
+              <td>{{ printer.power_consumption_w }} W</td>
+
+              <td>${{ printer.machine_cost_per_hour }}</td>
+
+              <td>${{ printer.maintenance_cost_per_hour }}</td>
+
+            </tr>
+
+          }
+
+        </tbody>
+
+      </table>
+
+    </div>
+
+  }
+
+</div>

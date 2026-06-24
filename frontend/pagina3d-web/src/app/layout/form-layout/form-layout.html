@@ -1,0 +1,36 @@
+<section class="form-layout">
+
+  <header class="form-header">
+    <div class="header-left">
+      <button type="button" class="back-button" (click)="goBack()">
+        ←
+      </button>
+
+      <div>
+        <h1>{{ title }}</h1>
+        <p>{{ subtitle }}</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <ng-content select="[form-actions]"></ng-content>
+    </div>
+  </header>
+
+  <section class="form-content">
+
+    <main class="form-main">
+      <ng-content select="[form-main]"></ng-content>
+    </main>
+
+    <aside class="form-sidebar">
+      <ng-content select="[form-sidebar]"></ng-content>
+    </aside>
+
+  </section>
+
+  <footer class="form-footer">
+    <ng-content select="[form-footer]"></ng-content>
+  </footer>
+
+</section>

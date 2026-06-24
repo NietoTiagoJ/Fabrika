@@ -1,0 +1,413 @@
+<section class="inventory-page">
+
+  <header class="inventory-header">
+    <div>
+      <h1>Inventario</h1>
+      <p>Control de materiales, repuestos y stock.</p>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" class="secondary-button">
+        Todos los depósitos
+      </button>
+
+      <button type="button" class="filter-button">
+        Filtros
+      </button>
+
+      <button
+        type="button"
+        class="primary-button"
+        (click)="showForm = !showForm"
+      >
+        + Nuevo material
+      </button>
+    </div>
+  </header>
+
+  @if (loading) {
+
+    <div class="state-card">
+      Cargando inventario...
+    </div>
+
+  } @else {
+
+    <section class="kpi-grid">
+
+      <article class="kpi-card inventory-state">
+        <h3>Estado del inventario</h3>
+
+        <div class="inventory-state-content">
+          <div class="donut">
+            <div>
+              <strong>{{ materials.length }}</strong>
+              <span>Materiales</span>
+            </div>
+          </div>
+
+          <div class="state-legend">
+            <p><i class="ok"></i> Stock óptimo <b>{{ getActiveMaterialsCount() }}</b></p>
+            <p><i class="low"></i> Stock bajo <b>{{ getLowStockCount() }}</b></p>
+            <p><i class="critical"></i> Sin stock <b>{{ getOutOfStockCount() }}</b></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <span>Valor del inventario</span>
+        <strong>{{ money(getInventoryValue()) }}</strong>
+        <small>Valor total estimado</small>
+
+        <div class="kpi-split">
+          <div>
+            <span>Materiales</span>
+            <b>{{ money(getInventoryValue()) }}</b>
+          </div>
+          <div>
+            <span>Repuestos</span>
+            <b>{{ money(0) }}</b>
+          </div>
+        </div>
+      </article>
+
+      <article class="kpi-card danger">
+        <span>Materiales críticos</span>
+        <strong>{{ getLowStockCount() + getOutOfStockCount() }}</strong>
+        <small>Requieren atención</small>
+
+        <div class="kpi-split">
+          <div>
+            <span>Sin stock</span>
+            <b>{{ getOutOfStockCount() }}</b>
+          </div>
+          <div>
+            <span>Stock bajo</span>
+            <b>{{ getLowStockCount() }}</b>
+          </div>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <span>Órdenes de compra</span>
+        <strong>0</strong>
+        <small>Pendientes de implementar</small>
+
+        <div class="kpi-split">
+          <div>
+            <span>Enviadas</span>
+            <b>0</b>
+          </div>
+          <div>
+            <span>Pendientes</span>
+            <b>0</b>
+          </div>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <span>Rotación (30 días)</span>
+        <strong>-</strong>
+        <small>Conectar con consumo mensual</small>
+
+        <div class="kpi-split">
+          <div>
+            <span>Más rotación</span>
+            <b>-</b>
+          </div>
+          <div>
+            <span>Menos rotación</span>
+            <b>-</b>
+          </div>
+        </div>
+      </article>
+
+    </section>
+
+    <section class="inventory-layout">
+
+      <div class="main-column">
+
+        <article class="table-card">
+
+          <div class="table-header">
+            <h2>Materiales</h2>
+
+            <button type="button" class="export-button">
+              Exportar
+            </button>
+          </div>
+
+          <div class="filters-row">
+            <div class="search-box">
+              <input
+                type="text"
+                placeholder="Buscar material..."
+                [(ngModel)]="search"
+                (input)="filterMaterials()"
+              />
+              <span>⌕</span>
+            </div>
+
+            <label>
+              <span>Categoría</span>
+              <select
+                [(ngModel)]="filterCategory"
+                (change)="filterMaterials()"
+              >
+                <option value="all">Todas</option>
+                <option value="pla">PLA</option>
+                <option value="petg">PETG</option>
+                <option value="abs">ABS</option>
+                <option value="asa">ASA</option>
+                <option value="resin">Resina</option>
+              </select>
+            </label>
+
+            <label>
+              <span>Estado</span>
+              <select
+                [(ngModel)]="filterStatus"
+                (change)="filterMaterials()"
+              >
+                <option value="all">Todos</option>
+                <option value="ok">Óptimo</option>
+                <option value="low">Bajo</option>
+                <option value="out">Sin stock</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th>Tipo</th>
+                  <th>Color</th>
+                  <th>Stock actual</th>
+                  <th>Unidad</th>
+                  <th>Stock mínimo</th>
+                  <th>Estado</th>
+                  <th>Ubicación</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                @for (material of filteredMaterials; track material.id) {
+                  <tr
+                    [class.selected-row]="selectedMaterial?.id === material.id"
+                    (click)="selectMaterial(material)"
+                  >
+                    <td>
+                      <div class="material-cell">
+                        <div class="material-avatar">
+                          {{ getMaterialInitials(material) }}
+                        </div>
+
+                        <div>
+                          <strong>{{ material.name }}</strong>
+                          <small>{{ material.brand || material.code || 'Sin marca' }}</small>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td>{{ material.material_type || material.category || '-' }}</td>
+
+                    <td>
+                      <div class="color-cell">
+                        <i></i>
+                        <span>{{ material.color || '-' }}</span>
+                      </div>
+                    </td>
+
+                    <td>
+                      <strong>{{ getStock(material) }}</strong>
+                    </td>
+
+                    <td>{{ material.unit || 'g' }}</td>
+
+                    <td>{{ getMinimumStock(material) }}</td>
+
+                    <td>
+                      <span
+                        class="status-badge"
+                        [class]="getStockStatus(material)"
+                      >
+                        {{ getStockLabel(material) }}
+                      </span>
+                    </td>
+
+                    <td>{{ material.location || material.warehouse || '-' }}</td>
+
+                    <td>
+                      <div class="table-actions">
+                        <button
+                          type="button"
+                          (click)="selectMaterial(material); $event.stopPropagation()"
+                        >
+                          👁
+                        </button>
+
+                        <button
+                          type="button"
+                          (click)="$event.stopPropagation()"
+                        >
+                          ⋮
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="table-footer">
+            <span>
+              Mostrando {{ filteredMaterials.length }} de {{ materials.length }} materiales
+            </span>
+          </div>
+
+        </article>
+
+        <section class="bottom-grid">
+
+          <article class="analysis-card">
+            <h2>Consumo de filamento (30 días)</h2>
+            <div class="fake-line-chart"></div>
+            <a>Ver gráfico completo →</a>
+          </article>
+
+          <article class="analysis-card">
+            <h2>Materiales más utilizados (30 días)</h2>
+
+            <div class="donut-row">
+              <div class="small-donut"></div>
+
+              <div class="mini-list">
+                @for (movement of movements.slice(0, 4); track movement.id) {
+                  <div>
+                    <span>{{ movement.movement_type }}</span>
+                    <strong>{{ movement.quantity }}</strong>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <a>Ver análisis de consumo →</a>
+          </article>
+
+          <article class="analysis-card">
+            <h2>Distribución por ubicación</h2>
+
+            <div class="location-list">
+              <div>
+                <span>Sin ubicación</span>
+                <div><i style="width: 45%"></i></div>
+                <strong>{{ materials.length }}</strong>
+              </div>
+            </div>
+
+            <a>Ver todas las ubicaciones →</a>
+          </article>
+
+        </section>
+
+      </div>
+
+      <aside class="side-column">
+
+        <article class="side-card">
+          <h2>Próximas reposiciones sugeridas</h2>
+
+          @if (reorderSuggestions.length === 0) {
+            <div class="empty-side">
+              Sin sugerencias de reposición.
+            </div>
+          }
+
+          @for (item of reorderSuggestions.slice(0, 4); track item.id) {
+            <div class="reorder-row">
+              <div class="material-avatar red">
+                {{ getMaterialInitials(item) }}
+              </div>
+
+              <div>
+                <strong>{{ item.name }}</strong>
+                <small>{{ getStock(item) }} disponibles</small>
+                <small>Sugerido: {{ getMinimumStock(item) }}</small>
+              </div>
+
+              <span>{{ getStockStatus(item) === 'out' ? '0 días' : 'reponer' }}</span>
+            </div>
+          }
+
+          <a>Ver todas las sugerencias →</a>
+        </article>
+
+        <article class="side-card">
+          <h2>Últimos ingresos</h2>
+
+          @for (movement of movements.slice(0, 5); track movement.id) {
+            <div class="movement-row">
+              <div>
+                <strong>{{ movement.movement_type }}</strong>
+                <small>{{ movement.created_at }}</small>
+              </div>
+
+              <span>{{ movement.quantity }}</span>
+            </div>
+          }
+
+          <a>Ver todos los ingresos →</a>
+        </article>
+
+        <article class="side-card">
+          <h2>Consumo por categoría (30 días)</h2>
+
+          <div class="category-consumption">
+
+            <div>
+              <span>PLA</span>
+              <div class="bar"><i style="width: 46%"></i></div>
+              <strong>46%</strong>
+            </div>
+
+            <div>
+              <span>PETG</span>
+              <div class="bar blue"><i style="width: 24%"></i></div>
+              <strong>24%</strong>
+            </div>
+
+            <div>
+              <span>ABS</span>
+              <div class="bar orange"><i style="width: 12%"></i></div>
+              <strong>12%</strong>
+            </div>
+
+            <div>
+              <span>ASA</span>
+              <div class="bar green"><i style="width: 8%"></i></div>
+              <strong>8%</strong>
+            </div>
+
+            <div>
+              <span>Resinas</span>
+              <div class="bar purple"><i style="width: 10%"></i></div>
+              <strong>10%</strong>
+            </div>
+
+          </div>
+
+          <a>Ver reporte completo →</a>
+        </article>
+
+      </aside>
+
+    </section>
+
+  }
+
+</section>
