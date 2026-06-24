@@ -53,11 +53,18 @@ INSTALLED_APPS = [
     'orders',
     'filesmanager',
     'printers',
+    "employees",
     'dashboard',
     "costs",
-    "packaging",
+    "finance",
+    "notifications",
+    "production.apps.ProductionConfig",
+    "reports",
 
     "rest_framework_simplejwt",
+    "sequencing",
+    "documents",
+    "calendarapp",
 ]
 
 MIDDLEWARE = [

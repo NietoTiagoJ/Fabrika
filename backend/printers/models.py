@@ -27,32 +27,36 @@ class Printer(models.Model):
         default="available"
     )
 
+    # NUEVO
+    daily_capacity_hours = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=24
+    )
+
+    # NUEVO
+    maintenance_interval_hours = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=500
+    )
+
     power_consumption_w = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        default=0,
-        help_text="Consumo eléctrico estimado de la impresora en watts"
+        default=0
     )
 
     machine_cost_per_hour = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        default=0,
-        help_text="Costo por hora de uso/amortización de la impresora"
+        default=0
     )
 
     maintenance_cost_per_hour = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        default=0,
-        help_text="Costo estimado por hora para mantenimiento y repuestos"
-    )
-
-    print_cost_per_hour = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        default=0,
-        help_text="Campo legacy. Preferir machine_cost_per_hour"
+        default=0
     )
 
     total_print_hours = models.DecimalField(
@@ -68,6 +72,3 @@ class Printer(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
-
-    def __str__(self):
-        return self.name

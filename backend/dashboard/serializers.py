@@ -2,19 +2,15 @@ from rest_framework import serializers
 
 
 class DashboardSerializer(serializers.Serializer):
-    clients = serializers.IntegerField()
-    materials = serializers.IntegerField()
-    pending_quotes = serializers.IntegerField()
-    active_orders = serializers.IntegerField()
-    monthly_costs = serializers.DecimalField(
-        max_digits=12,
-        decimal_places=2
-    )
-    sales = serializers.DecimalField(
-        max_digits=12,
-        decimal_places=2
-    )
-    estimated_profit = serializers.DecimalField(
-        max_digits=12,
-        decimal_places=2
-    )
+    sales = serializers.DictField()
+    commercial = serializers.DictField()
+    production = serializers.DictField()
+    inventory = serializers.DictField()
+    finance = serializers.DictField()
+    calendar = serializers.DictField()
+    quality = serializers.DictField()
+    notifications = serializers.DictField()
+    today_summary = serializers.DictField()
+    recent_orders = serializers.ListField()
+    recent_quotes = serializers.ListField()
+    recent_jobs = serializers.ListField()

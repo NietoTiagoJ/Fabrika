@@ -1,37 +1,22 @@
-from django.urls import path
+from rest_framework.routers import DefaultRouter
 
-from .views import InventoryViewSet, InventoryMovementViewSet
+from .views import (
+    InventoryViewSet,
+    InventoryMovementViewSet,
+)
 
+router = DefaultRouter()
 
-inventory_list = InventoryViewSet.as_view({
-    "get": "list",
-    "post": "create",
-})
+router.register(
+    "items",
+    InventoryViewSet,
+    basename="inventory"
+)
 
-inventory_detail = InventoryViewSet.as_view({
-    "get": "retrieve",
-    "patch": "partial_update",
-    "put": "update",
-    "delete": "destroy",
-})
+router.register(
+    "movements",
+    InventoryMovementViewSet,
+    basename="inventory-movement"
+)
 
-movement_list = InventoryMovementViewSet.as_view({
-    "get": "list",
-    "post": "create",
-})
-
-movement_detail = InventoryMovementViewSet.as_view({
-    "get": "retrieve",
-    "patch": "partial_update",
-    "put": "update",
-    "delete": "destroy",
-})
-
-
-urlpatterns = [
-    path("", inventory_list, name="inventory-list"),
-    path("<int:pk>/", inventory_detail, name="inventory-detail"),
-
-    path("movements/", movement_list, name="inventory-movement-list"),
-    path("movements/<int:pk>/", movement_detail, name="inventory-movement-detail"),
-]
+urlpatterns = router.urls

@@ -3,12 +3,18 @@ from decimal import Decimal
 from django.db import models
 from django.utils import timezone
 
+from sequencing.services import generate_code
+from documents.models import generate_document_number
 
 QUOTE_STATUS = [
     ("draft", "Borrador"),
     ("sent", "Enviado"),
+    ("viewed", "Visto"),
     ("approved", "Aprobado"),
     ("rejected", "Rechazado"),
+    ("expired", "Vencido"),
+    ("converted", "Convertido a pedido"),
+    ("cancelled", "Cancelado"),
 ]
 
 PRICING_METHODS = [
@@ -22,13 +28,22 @@ LABOR_MODES = [
     ("manual", "Manual"),
 ]
 
+MULTIPLIER_PRESETS = [
+    ("normal", "Venta normal x5"),
+    ("wholesale", "Mayorista x3"),
+    ("keychain", "Llavero x2"),
+    ("custom", "Personalizado"),
+]
+
 
 class Quote(models.Model):
 
     quote_number = models.CharField(
         max_length=20,
         unique=True,
-        blank=True
+        blank=True,
+        null=True,
+        editable=False
     )
 
     company = models.ForeignKey(
@@ -61,14 +76,6 @@ class Quote(models.Model):
 
     printer = models.ForeignKey(
         "printers.Printer",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="quotes"
-    )
-
-    packaging = models.ForeignKey(
-        "packaging.Packaging",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -175,6 +182,12 @@ class Quote(models.Model):
         default=2
     )
 
+    multiplier_preset = models.CharField(
+        max_length=30,
+        choices=MULTIPLIER_PRESETS,
+        default="normal"
+    )
+
     manual_price = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -204,53 +217,130 @@ class Quote(models.Model):
         blank=True
     )
 
+    sent_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    approved_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    rejected_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    converted_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
     notes = models.TextField(blank=True)
+
+    internal_notes = models.TextField(blank=True)
+
+    active = models.BooleanField(default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Presupuesto"
+        verbose_name_plural = "Presupuestos"
+
+    @property
+    def is_expired(self):
+        if not self.valid_until:
+            return False
+
+        return self.valid_until < timezone.now().date()
+
     def save(self, *args, **kwargs):
 
         quantity = Decimal(self.quantity or 1)
 
-        if self.inventory:
-            self.inventory_cost = (
+        self.weight_g = self.weight_g or Decimal("0")
+        self.print_time_h = self.print_time_h or Decimal("0")
+        self.labor_time_h = self.labor_time_h or Decimal("0")
+        self.material_cost = self.material_cost or Decimal("0")
+        self.electricity_cost = self.electricity_cost or Decimal("0")
+        self.machine_cost = self.machine_cost or Decimal("0")
+        self.maintenance_cost = self.maintenance_cost or Decimal("0")
+        self.labor_cost = self.labor_cost or Decimal("0")
+        self.packaging_cost = self.packaging_cost or Decimal("0")
+        self.extra_cost = self.extra_cost or Decimal("0")
+        self.margin_percent = self.margin_percent or Decimal("0")
+        self.cost_multiplier = self.cost_multiplier or Decimal("1")
+        self.manual_price = self.manual_price or Decimal("0")
+
+        if self.material:
+            material_unit_cost = getattr(
+                self.material,
+                "cost_per_unit",
+                Decimal("0")
+            ) or Decimal("0")
+
+            self.material_cost = (
                 self.weight_g *
-                self.inventory.cost_per_unit *
+                material_unit_cost *
                 quantity
             )
 
         if self.company and self.printer:
-            watts = self.printer.power_consumption_w or Decimal("0")
-            kwh_price = self.company.electricity_price_kwh or Decimal("0")
+            watts = getattr(
+                self.printer,
+                "power_consumption_w",
+                Decimal("0")
+            ) or Decimal("0")
+
+            kwh_price = getattr(
+                self.company,
+                "electricity_price_kwh",
+                Decimal("0")
+            ) or Decimal("0")
 
             kwh = (watts * self.print_time_h) / Decimal("1000")
 
             self.electricity_cost = kwh * kwh_price * quantity
 
+            machine_cost_per_hour = getattr(
+                self.printer,
+                "machine_cost_per_hour",
+                Decimal("0")
+            ) or Decimal("0")
+
+            maintenance_cost_per_hour = getattr(
+                self.printer,
+                "maintenance_cost_per_hour",
+                Decimal("0")
+            ) or Decimal("0")
+
             self.machine_cost = (
                 self.print_time_h *
-                self.printer.machine_cost_per_hour *
+                machine_cost_per_hour *
                 quantity
             )
 
             self.maintenance_cost = (
                 self.print_time_h *
-                self.printer.maintenance_cost_per_hour *
+                maintenance_cost_per_hour *
                 quantity
             )
 
         if self.labor_mode == "automatic" and self.company:
+            labor_cost_per_hour = getattr(
+                self.company,
+                "labor_cost_per_hour",
+                Decimal("0")
+            ) or Decimal("0")
+
             self.labor_cost = (
                 self.labor_time_h *
-                self.company.labor_cost_per_hour
-            )
-
-        if self.packaging:
-            self.packaging_cost = (
-                self.packaging.unit_cost *
-                Decimal(self.packaging_quantity or 1)
+                labor_cost_per_hour
             )
 
         self.total_cost = (
@@ -270,6 +360,19 @@ class Quote(models.Model):
             )
 
         elif self.pricing_method == "multiplier":
+
+            preset_multipliers = {
+                "normal": Decimal("5"),
+                "wholesale": Decimal("3"),
+                "keychain": Decimal("2"),
+            }
+
+            if self.multiplier_preset != "custom":
+                self.cost_multiplier = preset_multipliers.get(
+                    self.multiplier_preset,
+                    Decimal("2")
+                )
+
             self.final_price = (
                 self.total_cost *
                 self.cost_multiplier
@@ -281,9 +384,15 @@ class Quote(models.Model):
         self.expected_profit = self.final_price - self.total_cost
 
         if not self.valid_until and self.company:
+            quote_validity_days = getattr(
+                self.company,
+                "quote_validity_days",
+                15
+            ) or 15
+
             self.valid_until = (
                 timezone.now().date() +
-                timezone.timedelta(days=self.company.quote_validity_days)
+                timezone.timedelta(days=quote_validity_days)
             )
 
         is_new = self.pk is None
@@ -291,8 +400,75 @@ class Quote(models.Model):
         super().save(*args, **kwargs)
 
         if is_new and not self.quote_number:
-            self.quote_number = f"P-{self.id:06d}"
+            self.quote_number = generate_document_number("Q")
             super().save(update_fields=["quote_number"])
 
     def __str__(self):
         return self.quote_number or f"Presupuesto #{self.id}"
+
+
+class QuoteVersion(models.Model):
+
+    quote = models.ForeignKey(
+        Quote,
+        on_delete=models.CASCADE,
+        related_name="versions"
+    )
+
+    version_number = models.PositiveIntegerField(default=1)
+
+    final_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+
+    total_cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+
+    expected_profit = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+
+    notes = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-version_number"]
+        unique_together = ("quote", "version_number")
+        verbose_name = "Versión de presupuesto"
+        verbose_name_plural = "Versiones de presupuestos"
+
+    def __str__(self):
+        return f"{self.quote} - v{self.version_number}"
+
+
+class QuoteAttachment(models.Model):
+
+    quote = models.ForeignKey(
+        Quote,
+        on_delete=models.CASCADE,
+        related_name="attachments"
+    )
+
+    file = models.FileField(
+        upload_to="quotes/attachments/"
+    )
+
+    description = models.TextField(blank=True)
+
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at"]
+        verbose_name = "Adjunto de presupuesto"
+        verbose_name_plural = "Adjuntos de presupuestos"
+
+    def __str__(self):
+        return f"Adjunto presupuesto #{self.quote_id}"
