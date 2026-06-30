@@ -5,7 +5,7 @@
       <span class="eyebrow">Taller</span>
       <h1>Producción</h1>
       <p>
-        Cola de trabajo, impresoras, materiales reservados, bloqueos, fallas y avance operativo.
+        Cola de trabajo, impresoras, BOM/recetas, materiales reservados, bloqueos, fallas y avance operativo.
       </p>
     </div>
 
@@ -503,16 +503,15 @@
           </div>
         </article>
 
-        <article class="side-card selected-detail">
+        <article class="side-card selected-detail compact-selected-detail">
           <div class="side-header">
             <div>
               <h2>Trabajo seleccionado</h2>
-              <p>Detalle operativo para tomar acción.</p>
+              <p>El detalle completo se abre lateralmente para no cargar la vista principal.</p>
             </div>
           </div>
 
           @if (selectedJob) {
-
             <div class="selected-job-title">
               <strong>{{ getJobDescription(selectedJob) }}</strong>
               <span>{{ getJobName(selectedJob) }}</span>
@@ -534,6 +533,141 @@
               </span>
             </div>
 
+            <button
+              type="button"
+              class="primary-button full-button"
+              (click)="openDetailPanel()"
+            >
+              Ver detalle completo
+            </button>
+          } @else {
+            <div class="empty-mini">
+              Seleccioná un trabajo para abrir el detalle lateral.
+            </div>
+          }
+        </article>
+
+      </aside>
+
+    </section>
+
+    @if (detailPanelOpen && selectedJob) {
+      <section class="detail-overlay" (click)="closeDetailPanel()">
+        <article class="production-detail-drawer" (click)="$event.stopPropagation()">
+
+          <header class="drawer-header">
+            <button
+              type="button"
+              class="drawer-back"
+              (click)="closeDetailPanel()"
+              aria-label="Cerrar detalle"
+            >
+              ←
+            </button>
+
+            <div>
+              <span>Detalle de producción</span>
+              <h2>{{ getJobDescription(selectedJob) }}</h2>
+              <p>{{ getJobName(selectedJob) }}</p>
+            </div>
+
+            <button
+              type="button"
+              class="icon-button"
+              (click)="closeDetailPanel()"
+              aria-label="Cerrar"
+            >
+              ×
+            </button>
+          </header>
+
+          <div class="drawer-actions">
+            <span
+              class="status-badge"
+              [ngClass]="getStatusClass(selectedJob.status)"
+            >
+              {{ getStatusLabel(selectedJob.status) }}
+            </span>
+
+            <span
+              class="priority-badge"
+              [ngClass]="getPriorityClass(getJobPriority(selectedJob))"
+            >
+              {{ getPriorityLabel(getJobPriority(selectedJob)) }}
+            </span>
+          </div>
+
+          <section class="drawer-section">
+            <h3>Pedido / origen</h3>
+
+            <div class="selected-order-grid">
+              <div>
+                <span>Pedido</span>
+                <strong>{{ getJobOrderNumber(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Cliente</span>
+                <strong>{{ getJobClientName(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Producto</span>
+                <strong>{{ getJobProductName(selectedJob) || 'Sin producto' }}</strong>
+              </div>
+
+              <div>
+                <span>BOM / receta</span>
+                <strong>{{ getJobBomName(selectedJob) || 'Sin BOM' }}</strong>
+              </div>
+
+              <div>
+                <span>Cantidad</span>
+                <strong>{{ getJobQuantityLabel(selectedJob) }}</strong>
+              </div>
+
+              <div>
+                <span>Origen</span>
+                <strong>{{ getJobOrigin(selectedJob) }}</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Fotos / referencia</h3>
+
+            @if (getJobImages(selectedJob).length > 0) {
+              <div class="job-photo-grid">
+                <div class="job-photo-main">
+                  <img
+                    [src]="getJobImages(selectedJob)[0]"
+                    alt="Referencia del trabajo"
+                  />
+                </div>
+
+                @if (getJobImages(selectedJob).length > 1) {
+                  <div class="job-photo-thumbs">
+                    @for (image of getJobImages(selectedJob).slice(1, 4); track image) {
+                      <div class="job-photo-thumb">
+                        <img
+                          [src]="image"
+                          alt="Foto secundaria"
+                        />
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="empty-mini photo-empty">
+                Todavía no hay fotos o referencias visuales para este trabajo.
+              </div>
+            }
+          </section>
+
+          <section class="drawer-section">
+            <h3>Avance</h3>
+
             <div class="selected-progress">
               <div>
                 <span>Avance</span>
@@ -546,16 +680,6 @@
             </div>
 
             <div class="selected-info-grid">
-              <div>
-                <span>Pedido</span>
-                <strong>{{ getJobOrderNumber(selectedJob) }}</strong>
-              </div>
-
-              <div>
-                <span>Cliente</span>
-                <strong>{{ getJobClientName(selectedJob) }}</strong>
-              </div>
-
               <div>
                 <span>Impresora</span>
                 <strong>{{ getJobPrinterName(selectedJob) }}</strong>
@@ -572,14 +696,77 @@
               </div>
 
               <div>
+                <span>Trabajado</span>
+                <strong>{{ getWorkedTime(selectedJob) }}</strong>
+              </div>
+
+              <div>
                 <span>Restante</span>
                 <strong>{{ getRemainingTime(selectedJob) }}</strong>
               </div>
-            </div>
 
+              <div>
+                <span>Producción</span>
+                <strong>{{ getProductionCode(selectedJob) }}</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Proceso</h3>
+
+            <div class="process-timeline">
+              @for (step of getProcessSteps(selectedJob); track step.key) {
+                <div
+                  class="timeline-item"
+                  [ngClass]="getTimelineClass(step)"
+                >
+                  <div class="timeline-marker">
+                    <span class="timeline-dot"></span>
+                  </div>
+
+                  <div class="timeline-content">
+                    <strong>{{ step.label }}</strong>
+                    <small>{{ step.description }}</small>
+
+                    @if (step.date) {
+                      <span>{{ step.date }}</span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+
+          <section class="drawer-section">
             <div class="action-hint">
               <strong>Acción sugerida</strong>
               <p>{{ getJobActionHint(selectedJob) }}</p>
+            </div>
+
+            <div class="drawer-actions-stack">
+              @let queue = getSelectedQueue(selectedJob);
+              @let queueAction = getSelectedQueueAction(queue);
+
+              <button
+                type="button"
+                class="primary-button full-button"
+                [disabled]="saving || !queueAction.enabled"
+                (click)="closeSelectedProduction(false)"
+              >
+                {{ saving ? 'Procesando...' : queueAction.label }}
+              </button>
+
+              @if (queueAction.action === 'close') {
+                <button
+                  type="button"
+                  class="secondary-button full-button"
+                  [disabled]="saving || !canCloseSelectedProduction(selectedJob)"
+                  (click)="closeSelectedProduction(true)"
+                >
+                  Forzar cierre sin resolver reservas
+                </button>
+              }
             </div>
 
             @if (selectedJob.blocked_reason) {
@@ -595,19 +782,12 @@
                 <p>{{ selectedJob.notes }}</p>
               </div>
             }
+          </section>
 
-          } @else {
-
-            <div class="empty-mini">
-              No hay trabajo seleccionado.
-            </div>
-
-          }
         </article>
+      </section>
+    }
 
-      </aside>
-
-    </section>
 
   }
 

@@ -62,10 +62,6 @@
 
   } @else {
 
-    <!-- ========================= -->
-    <!-- KPIS -->
-    <!-- ========================= -->
-
     <section class="summary-grid">
 
       @for (kpi of kpis; track trackKpi($index, kpi)) {
@@ -85,11 +81,11 @@
             } @else if (kpi.tone === 'danger') {
               !
             } @else if (kpi.tone === 'warning') {
-              ⏱
+              ◷
             } @else if (kpi.tone === 'blue') {
               ↗
             } @else {
-              📦
+              ▣
             }
           </i>
         </article>
@@ -97,16 +93,12 @@
 
     </section>
 
-    <!-- ========================= -->
-    <!-- FILTROS -->
-    <!-- ========================= -->
-
     <section class="filters-card">
 
       <div class="search-box">
         <input
           type="text"
-          placeholder="Buscar por pedido, cliente, trabajo, teléfono, email, estado o pago..."
+          placeholder="Buscar por pedido, cliente, producto, BOM, estado, producción o pago..."
           [(ngModel)]="searchTerm"
         />
         <span>⌕</span>
@@ -117,15 +109,15 @@
         <select [(ngModel)]="statusFilter">
           <option value="all">Todos</option>
           <option value="active">Activos</option>
+          <option value="draft">Borrador</option>
           <option value="pending">Pendiente</option>
           <option value="approved">Aprobado</option>
-          <option value="queued">En cola</option>
           <option value="in_production">Producción</option>
-          <option value="printing">Imprimiendo</option>
-          <option value="postprocessing">Postproceso</option>
           <option value="ready">Listo</option>
           <option value="delivered">Entregado</option>
           <option value="cancelled">Cancelado</option>
+          <option value="with_debt">A cobrar</option>
+          <option value="with_failures">Con fallas</option>
           <option value="overdue">Atrasados</option>
         </select>
       </label>
@@ -184,13 +176,32 @@
 
     </section>
 
-    <!-- ========================= -->
-    <!-- CONTENIDO PRINCIPAL -->
-    <!-- ========================= -->
-
-    <section class="content-grid">
+    <section class="orders-layout">
 
       <article class="orders-table-card">
+
+        <div class="table-header">
+          <div>
+            <h2>Listado de pedidos</h2>
+            <p>Pedido, cliente, producción, pago, entrega y acción siguiente.</p>
+          </div>
+
+          <div class="table-actions-top">
+            <button
+              type="button"
+              (click)="openProduction()"
+            >
+              Producción
+            </button>
+
+            <button
+              type="button"
+              (click)="openFinance()"
+            >
+              Finanzas
+            </button>
+          </div>
+        </div>
 
         <div class="tabs">
           @for (tab of tabItems; track trackTab($index, tab)) {
@@ -210,7 +221,7 @@
           @for (order of filteredOrders; track trackOrder($index, order)) {
             <article
               class="order-row"
-              [class.selected-row]="selectedOrder?.id === order.id"
+              [class.selected-row]="selectedOrder?.id === order.id && detailPanelOpen"
               [ngClass]="[getOrderRowClass(order), getHealthClass(getOrderHealth(order))]"
               (click)="selectOrder(order)"
             >
@@ -239,6 +250,18 @@
                 <span>Trabajo</span>
                 <strong>{{ getOrderMainLabel(order) }}</strong>
                 <small>{{ getOrderSubtitle(order) }}</small>
+              </div>
+
+              <div class="order-meta">
+                <span>Producción</span>
+                <strong>{{ getProductionStatusLabel(order.production_status || 'none') }}</strong>
+                <small>
+                  @if (order.production_code) {
+                    {{ order.production_code }} · {{ order.production_progress || 0 }}%
+                  } @else {
+                    Sin producción asociada
+                  }
+                </small>
               </div>
 
               <div class="order-meta">
@@ -327,57 +350,39 @@
                         Ver detalle
                       </button>
 
-                      @if (order.status === 'pending' || order.status === 'approved') {
+                      @if (canApprove(order)) {
                         <button
                           type="button"
-                          (click)="updateStatus(order, 'queued'); closeMenu(); $event.stopPropagation()"
+                          (click)="approveOrder(order); closeMenu(); $event.stopPropagation()"
                         >
-                          Enviar a cola
+                          Aprobar pedido
                         </button>
                       }
 
-                      @if (order.status === 'queued') {
+                      @if (canSendToProduction(order)) {
                         <button
                           type="button"
-                          (click)="updateStatus(order, 'printing'); closeMenu(); $event.stopPropagation()"
+                          (click)="sendToProduction(order); closeMenu(); $event.stopPropagation()"
                         >
-                          Iniciar impresión
+                          Enviar a producción
                         </button>
                       }
 
-                      @if (order.status === 'printing' || order.status === 'in_production') {
+                      @if (canMarkReady(order)) {
                         <button
                           type="button"
-                          (click)="updateStatus(order, 'postprocessing'); closeMenu(); $event.stopPropagation()"
-                        >
-                          Pasar a postproceso
-                        </button>
-                      }
-
-                      @if (order.status === 'postprocessing') {
-                        <button
-                          type="button"
-                          (click)="updateStatus(order, 'ready'); closeMenu(); $event.stopPropagation()"
+                          (click)="markReady(order); closeMenu(); $event.stopPropagation()"
                         >
                           Marcar listo
                         </button>
                       }
 
-                      @if (order.status === 'ready') {
+                      @if (canDeliver(order)) {
                         <button
                           type="button"
-                          (click)="updateStatus(order, 'delivered'); closeMenu(); $event.stopPropagation()"
+                          (click)="markDelivered(order); closeMenu(); $event.stopPropagation()"
                         >
                           Marcar entregado
-                        </button>
-                      }
-
-                      @if (order.status === 'cancelled') {
-                        <button
-                          type="button"
-                          (click)="updateStatus(order, 'pending'); closeMenu(); $event.stopPropagation()"
-                        >
-                          Reabrir pedido
                         </button>
                       }
 
@@ -385,7 +390,7 @@
                         <button
                           type="button"
                           class="danger"
-                          (click)="updateStatus(order, 'cancelled'); closeMenu(); $event.stopPropagation()"
+                          (click)="cancelOrder(order); closeMenu(); $event.stopPropagation()"
                         >
                           Cancelar
                         </button>
@@ -409,168 +414,7 @@
 
       </article>
 
-      <!-- ========================= -->
-      <!-- DETALLE LATERAL -->
-      <!-- ========================= -->
-
-      <aside class="order-detail-card">
-
-        @if (selectedOrder) {
-
-          <div class="detail-header">
-            <div>
-              <span>Detalle operativo</span>
-              <h2>{{ getOrderNumber(selectedOrder) }}</h2>
-            </div>
-
-            <span
-              class="status-badge"
-              [ngClass]="getStatusClass(selectedOrder.status)"
-            >
-              {{ getStatusLabel(selectedOrder.status) }}
-            </span>
-          </div>
-
-          <div class="detail-client">
-            <div class="avatar">
-              {{ getClientInitials(getOrderClientName(selectedOrder)) }}
-            </div>
-
-            <div>
-              <span>Cliente</span>
-              <strong>{{ getOrderClientName(selectedOrder) }}</strong>
-              <small>{{ selectedOrder.client_email || 'Sin email' }}</small>
-              <small>{{ selectedOrder.client_phone || 'Sin teléfono' }}</small>
-            </div>
-          </div>
-
-          <div class="detail-section">
-            <h3>Qué se pidió</h3>
-            <p>{{ getOrderMainLabel(selectedOrder) }}</p>
-            <small>{{ getOrderTechnicalLabel(selectedOrder) }}</small>
-          </div>
-
-          <div class="detail-section">
-            <h3>Producción y entrega</h3>
-
-            <div class="detail-row">
-              <span>Entrega</span>
-              <strong [class.danger-text]="isOrderOverdue(selectedOrder)">
-                {{ formatDate(selectedOrder.due_date) }}
-              </strong>
-            </div>
-
-            <div class="detail-row">
-              <span>Estado</span>
-              <strong>{{ getStatusLabel(selectedOrder.status) }}</strong>
-            </div>
-
-            <div class="detail-row">
-              <span>Prioridad</span>
-              <strong>{{ getPriorityLabel(selectedOrder.priority) }}</strong>
-            </div>
-
-            <div class="detail-row">
-              <span>Avance</span>
-              <strong>{{ getProgressValue(selectedOrder) }}%</strong>
-            </div>
-
-            <div class="detail-progress">
-              <i [style.width]="getProgressWidth(selectedOrder)"></i>
-            </div>
-
-            <p class="action-hint">
-              Próxima acción: <strong>{{ getNextStatusLabel(selectedOrder) }}</strong>
-            </p>
-          </div>
-
-          <div class="detail-section">
-            <h3>Finanzas del pedido</h3>
-
-            <div class="detail-row">
-              <span>Total</span>
-              <strong>{{ money(selectedOrder.final_price) }}</strong>
-            </div>
-
-            <div class="detail-row">
-              <span>Pagado</span>
-              <strong>{{ money(selectedOrder.paid_amount) }}</strong>
-            </div>
-
-            <div class="detail-row">
-              <span>Pendiente</span>
-              <strong [class.danger-text]="hasDebt(selectedOrder)">
-                {{ money(selectedOrder.pending_amount) }}
-              </strong>
-            </div>
-
-            <div class="detail-total">
-              <span>Pago</span>
-              <strong>{{ getPaymentStatusLabel(selectedOrder) }}</strong>
-            </div>
-          </div>
-
-          <div class="detail-section">
-            <h3>Notas</h3>
-            <p>{{ selectedOrder.notes || 'Sin notas cargadas.' }}</p>
-          </div>
-
-          <div class="detail-actions">
-            @if (canAdvance(selectedOrder)) {
-              <button
-                type="button"
-                class="primary-button full"
-                [disabled]="updatingOrderId === selectedOrder.id"
-                (click)="advanceOrder(selectedOrder)"
-              >
-                {{ getNextStatusLabel(selectedOrder) }}
-              </button>
-            }
-
-            <button
-              type="button"
-              class="secondary-button"
-              (click)="openProduction()"
-            >
-              Ver producción
-            </button>
-
-            <button
-              type="button"
-              class="secondary-button"
-              (click)="openFinance()"
-            >
-              Ver finanzas
-            </button>
-
-            @if (canCancel(selectedOrder)) {
-              <button
-                type="button"
-                class="danger-button"
-                [disabled]="updatingOrderId === selectedOrder.id"
-                (click)="updateStatus(selectedOrder, 'cancelled')"
-              >
-                Cancelar pedido
-              </button>
-            }
-          </div>
-
-        } @else {
-
-          <div class="empty-detail">
-            <strong>Seleccioná un pedido</strong>
-            <p>Vas a ver cliente, trabajo, estado, entrega, prioridad, pago y acciones.</p>
-          </div>
-
-        }
-
-      </aside>
-
     </section>
-
-    <!-- ========================= -->
-    <!-- ANÁLISIS INFERIOR -->
-    <!-- ========================= -->
 
     <section class="bottom-grid">
 
@@ -587,9 +431,9 @@
 
           <div class="legend">
             <p><i class="yellow"></i> Pendientes <b>{{ getPendingCount() }}</b></p>
+            <p><i class="purple-dot"></i> Aprobados <b>{{ getApprovedCount() }}</b></p>
             <p><i class="blue"></i> Producción <b>{{ getInProductionCount() }}</b></p>
-            <p><i class="purple-dot"></i> Listos <b>{{ getReadyCount() }}</b></p>
-            <p><i class="green-dot"></i> Entregados <b>{{ getDeliveredCount() }}</b></p>
+            <p><i class="green-dot"></i> Listos <b>{{ getReadyCount() }}</b></p>
             <p><i class="red-dot"></i> Atrasados <b>{{ getOverdueCount() }}</b></p>
             <p><i class="gray-dot"></i> Cancelados <b>{{ getCancelledCount() }}</b></p>
           </div>
@@ -655,6 +499,416 @@
 
     </section>
 
+  }
+
+  @if (detailPanelOpen) {
+    <div
+      class="detail-overlay"
+      (click)="closeDetailPanel()"
+    ></div>
+
+    <aside class="detail-drawer">
+      <div class="drawer-header">
+        <button
+          type="button"
+          class="drawer-back"
+          (click)="closeDetailPanel()"
+        >
+          ←
+        </button>
+
+        <div>
+          <span>Detalle de pedido</span>
+          <h2>{{ selectedOrder ? getOrderNumber(selectedOrder) : 'Pedido' }}</h2>
+          <p>{{ selectedOrder ? getOrderClientName(selectedOrder) : '' }}</p>
+        </div>
+
+        <button
+          type="button"
+          class="icon-button"
+          (click)="closeDetailPanel()"
+        >
+          ×
+        </button>
+      </div>
+
+      @if (selectedOrder) {
+
+        <section class="drawer-body">
+
+          <div class="drawer-status-row">
+            <span
+              class="status-badge"
+              [ngClass]="getStatusClass(selectedOrder.status)"
+            >
+              {{ getStatusLabel(selectedOrder.status) }}
+            </span>
+
+            <span
+              class="priority-badge"
+              [ngClass]="getPriorityClass(selectedOrder.priority)"
+            >
+              {{ getPriorityLabel(selectedOrder.priority) }}
+            </span>
+
+            <span
+              class="payment-badge"
+              [ngClass]="getPaymentStatusClass(selectedOrder)"
+            >
+              {{ getPaymentStatusLabel(selectedOrder) }}
+            </span>
+          </div>
+
+          <section class="drawer-section">
+            <h3>Resumen</h3>
+
+            <div class="detail-grid">
+              <div>
+                <span>Cliente</span>
+                <strong>{{ getOrderClientName(selectedOrder) }}</strong>
+              </div>
+
+              <div>
+                <span>Entrega</span>
+                <strong [class.danger-text]="isOrderOverdue(selectedOrder)">
+                  {{ formatDate(selectedOrder.due_date) }}
+                </strong>
+              </div>
+
+              <div>
+                <span>Venta</span>
+                <strong>{{ getSaleTypeLabel(selectedOrder.sale_type) }}</strong>
+              </div>
+
+              <div>
+                <span>Presupuesto</span>
+                <strong>{{ selectedOrder.quote_number || 'Sin presupuesto' }}</strong>
+              </div>
+
+              <div>
+                <span>Producción</span>
+                <strong>{{ getProductionStatusLabel(selectedOrder.production_status || 'none') }}</strong>
+              </div>
+
+              <div>
+                <span>Avance</span>
+                <strong>{{ getProgressValue(selectedOrder) }}%</strong>
+              </div>
+            </div>
+
+            <div class="detail-progress">
+              <i [style.width]="getProgressWidth(selectedOrder)"></i>
+            </div>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Fotos / referencias</h3>
+
+            @if (getOrderImages(selectedOrder).length > 0) {
+              <div class="photo-grid">
+                <div class="photo-main">
+                  <img
+                    [src]="getOrderImages(selectedOrder)[0]"
+                    alt="Referencia del pedido"
+                  />
+                </div>
+
+                @if (getOrderImages(selectedOrder).length > 1) {
+                  <div class="photo-thumbs">
+                    @for (image of getOrderImages(selectedOrder).slice(1, 4); track trackImage($index, image)) {
+                      <div class="photo-thumb">
+                        <img
+                          [src]="image"
+                          alt="Referencia adicional"
+                        />
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="empty-mini photo-empty">
+                Todavía no hay fotos o referencias visuales cargadas en adjuntos.
+              </div>
+            }
+          </section>
+
+          <section class="drawer-section">
+            <h3>Ítems del pedido</h3>
+
+            <div class="items-list">
+              @for (item of selectedOrder.items; track trackItem($index, item)) {
+                <article class="item-card">
+                  <div>
+                    <strong>{{ item.name }}</strong>
+                    <small>{{ getItemTypeLabel(item.item_type) }}</small>
+                    <small>{{ item.product_name || item.inventory_name || item.service_name || item.description || 'Sin detalle técnico' }}</small>
+                  </div>
+
+                  <div>
+                    <span>{{ number(item.quantity) }} u.</span>
+                    <strong>{{ money(item.total_price) }}</strong>
+                  </div>
+                </article>
+              }
+
+              @if (selectedOrder.items.length === 0) {
+                <div class="empty-mini">
+                  Pedido sin ítems cargados.
+                </div>
+              }
+            </div>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Producción</h3>
+
+            @if (getProductionSummaries(selectedOrder).length > 0) {
+              <div class="production-list">
+                @for (production of getProductionSummaries(selectedOrder); track trackProduction($index, production)) {
+                  <article
+                    class="production-card"
+                    [ngClass]="getProductionStatusClass(production.status)"
+                  >
+                    <div>
+                      <strong>{{ production.code }}</strong>
+                      <small>{{ production.product_name || 'Producción del pedido' }}</small>
+                      <small>{{ production.bom_name || 'Sin BOM visible' }}</small>
+                    </div>
+
+                    <div>
+                      <span>{{ getProductionStatusLabel(production.status) }}</span>
+                      <strong>{{ production.progress_percent }}%</strong>
+                    </div>
+                  </article>
+                }
+              </div>
+            } @else {
+              <div class="empty-mini">
+                Todavía no hay producción asociada.
+              </div>
+            }
+          </section>
+
+          <section class="drawer-section">
+            <h3>Finanzas</h3>
+
+            <div class="money-grid">
+              <div>
+                <span>Total</span>
+                <strong>{{ money(selectedOrder.final_price) }}</strong>
+              </div>
+
+              <div>
+                <span>Pagado</span>
+                <strong>{{ money(selectedOrder.paid_amount) }}</strong>
+              </div>
+
+              <div>
+                <span>Pendiente</span>
+                <strong [class.danger-text]="hasDebt(selectedOrder)">
+                  {{ money(selectedOrder.pending_amount) }}
+                </strong>
+              </div>
+
+              <div>
+                <span>Pago</span>
+                <strong>{{ getPaymentStatusLabel(selectedOrder) }}</strong>
+              </div>
+            </div>
+
+            <div class="payment-progress">
+              <div>
+                <span>Pago registrado</span>
+                <strong>{{ getPaymentProgress(selectedOrder) }}%</strong>
+              </div>
+              <div class="detail-progress">
+                <i [style.width.%]="getPaymentProgress(selectedOrder)"></i>
+              </div>
+            </div>
+
+            @if (hasDebt(selectedOrder)) {
+              <div class="payment-form">
+                <label>
+                  <span>Monto</span>
+                  <input
+                    type="number"
+                    min="0"
+                    [(ngModel)]="paymentAmount"
+                  />
+                </label>
+
+                <label>
+                  <span>Método</span>
+                  <input
+                    type="text"
+                    [(ngModel)]="paymentMethod"
+                  />
+                </label>
+
+                <label class="full-field">
+                  <span>Notas</span>
+                  <textarea
+                    rows="2"
+                    [(ngModel)]="paymentNotes"
+                  ></textarea>
+                </label>
+
+                <button
+                  type="button"
+                  class="primary-button full"
+                  [disabled]="saving"
+                  (click)="registerPayment(selectedOrder)"
+                >
+                  Registrar pago
+                </button>
+              </div>
+            }
+          </section>
+
+          <section class="drawer-section">
+            <h3>Timeline del pedido</h3>
+
+            <div class="process-timeline">
+              @for (step of getOrderTimeline(selectedOrder); track trackTimeline($index, step)) {
+                <div
+                  class="timeline-item"
+                  [ngClass]="getTimelineClass(step)"
+                >
+                  <div class="timeline-marker">
+                    <span class="timeline-dot"></span>
+                  </div>
+
+                  <div class="timeline-content">
+                    <strong>{{ step.label }}</strong>
+                    <small>{{ step.description }}</small>
+
+                    @if (step.date) {
+                      <span>{{ step.date }}</span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Adjuntos</h3>
+
+            @if (selectedOrder.attachments.length > 0) {
+              <div class="attachment-list">
+                @for (attachment of selectedOrder.attachments; track trackAttachment($index, attachment)) {
+                  <a
+                    [href]="attachment.file_url || attachment.file"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <strong>{{ attachment.description || 'Archivo adjunto' }}</strong>
+                    <small>{{ formatDateTime(attachment.uploaded_at) }}</small>
+                  </a>
+                }
+              </div>
+            } @else {
+              <div class="empty-mini">
+                Sin adjuntos cargados.
+              </div>
+            }
+          </section>
+
+          <section class="drawer-section">
+            <h3>Notas</h3>
+            <p>{{ selectedOrder.notes || 'Sin notas cargadas.' }}</p>
+
+            @if (selectedOrder.internal_notes) {
+              <div class="internal-note">
+                <strong>Nota interna</strong>
+                <p>{{ selectedOrder.internal_notes }}</p>
+              </div>
+            }
+          </section>
+
+          <section class="drawer-actions">
+            @if (canApprove(selectedOrder)) {
+              <button
+                type="button"
+                class="primary-button full"
+                [disabled]="updatingOrderId === selectedOrder.id"
+                (click)="approveOrder(selectedOrder)"
+              >
+                Aprobar pedido
+              </button>
+            }
+
+            @if (canSendToProduction(selectedOrder)) {
+              <button
+                type="button"
+                class="primary-button full"
+                [disabled]="updatingOrderId === selectedOrder.id"
+                (click)="sendToProduction(selectedOrder)"
+              >
+                Enviar a producción
+              </button>
+            }
+
+            @if (canMarkReady(selectedOrder)) {
+              <button
+                type="button"
+                class="secondary-button full"
+                [disabled]="updatingOrderId === selectedOrder.id"
+                (click)="markReady(selectedOrder)"
+              >
+                Marcar listo
+              </button>
+            }
+
+            @if (canDeliver(selectedOrder)) {
+              <button
+                type="button"
+                class="secondary-button full"
+                [disabled]="updatingOrderId === selectedOrder.id"
+                (click)="markDelivered(selectedOrder)"
+              >
+                Marcar entregado
+              </button>
+            }
+
+            <button
+              type="button"
+              class="secondary-button full"
+              (click)="openProduction()"
+            >
+              Ver producción
+            </button>
+
+            <button
+              type="button"
+              class="secondary-button full"
+              (click)="openFinance()"
+            >
+              Ver finanzas
+            </button>
+
+            @if (canCancel(selectedOrder)) {
+              <button
+                type="button"
+                class="danger-button full"
+                [disabled]="updatingOrderId === selectedOrder.id"
+                (click)="cancelOrder(selectedOrder)"
+              >
+                Cancelar pedido
+              </button>
+            }
+          </section>
+
+        </section>
+
+      } @else {
+        <div class="empty-detail">
+          <strong>Seleccioná un pedido</strong>
+          <p>Vas a ver cliente, trabajo, producción, cobros, adjuntos y timeline.</p>
+        </div>
+      }
+    </aside>
   }
 
 </section>

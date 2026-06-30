@@ -12,21 +12,26 @@ import { Router, RouterLink } from '@angular/router';
 import {
   OrdersService,
   Order,
+  OrderItem,
+  OrderPayment,
+  OrderAttachment,
+  OrderProductionSummary,
+  ApiListResponse,
 } from '../../core/services/orders';
 
 type OrderStatusFilter =
   | 'all'
   | 'active'
+  | 'draft'
   | 'pending'
   | 'approved'
-  | 'queued'
   | 'in_production'
-  | 'printing'
-  | 'postprocessing'
   | 'ready'
   | 'delivered'
   | 'cancelled'
-  | 'overdue';
+  | 'overdue'
+  | 'with_debt'
+  | 'with_failures';
 
 type OrderDateFilter =
   | 'all'
@@ -40,7 +45,6 @@ type OrderPriorityFilter =
   | 'all'
   | 'low'
   | 'normal'
-  | 'medium'
   | 'high'
   | 'urgent';
 
@@ -51,6 +55,8 @@ type OrderHealth =
   | 'danger'
   | 'purple'
   | 'blue';
+
+type TimelineStatus = 'done' | 'current' | 'pending' | 'failed';
 
 interface OrderKpi {
   label: string;
@@ -77,6 +83,14 @@ interface UpcomingDelivery {
   health: OrderHealth;
 }
 
+interface OrderTimelineStep {
+  key: string;
+  label: string;
+  description: string;
+  date?: string;
+  status: TimelineStatus;
+}
+
 @Component({
   selector: 'app-orders',
   standalone: true,
@@ -93,9 +107,11 @@ export class Orders implements OnInit {
   selectedOrder: Order | null = null;
 
   loading = true;
+  saving = false;
   error = '';
   successMessage = '';
 
+  detailPanelOpen = false;
   updatingOrderId: number | null = null;
   openMenuOrderId: number | null = null;
 
@@ -104,6 +120,10 @@ export class Orders implements OnInit {
   priorityFilter: OrderPriorityFilter = 'all';
   dateFilter: OrderDateFilter = 'all';
   clientFilter = 'all';
+
+  paymentAmount = '';
+  paymentMethod = 'Efectivo';
+  paymentNotes = '';
 
   constructor(
     private ordersService: OrdersService,
@@ -126,9 +146,9 @@ export class Orders implements OnInit {
     this.successMessage = '';
 
     this.ordersService.getOrders().subscribe({
-      next: (response: Order[]) => {
+      next: (response: ApiListResponse<Order>) => {
         this.zone.run(() => {
-          this.orders = response || [];
+          this.orders = this.normalizeList<Order>(response);
 
           if (this.selectedOrder) {
             this.selectedOrder =
@@ -145,7 +165,7 @@ export class Orders implements OnInit {
       },
       error: (error: unknown) => {
         this.zone.run(() => {
-          console.error('Error cargando órdenes:', error);
+          console.error('Error cargando pedidos:', error);
           this.error = 'No se pudieron cargar los pedidos.';
           this.loading = false;
           this.cdr.detectChanges();
@@ -156,6 +176,18 @@ export class Orders implements OnInit {
 
   reload(): void {
     this.loadOrders();
+  }
+
+  private normalizeList<T>(value: ApiListResponse<T> | T[] | { results?: T[] } | null | undefined): T[] {
+    if (Array.isArray(value)) {
+      return value;
+    }
+
+    if (value?.results && Array.isArray(value.results)) {
+      return value.results;
+    }
+
+    return [];
   }
 
   /* =========================
@@ -182,6 +214,34 @@ export class Orders implements OnInit {
     this.router.navigate(['/finance']);
   }
 
+  openMaterials(): void {
+    this.router.navigate(['/materials']);
+  }
+
+  /* =========================
+     SELECTION / DRAWER
+  ========================= */
+
+  selectOrder(order: Order): void {
+    this.selectedOrder = order;
+    this.detailPanelOpen = true;
+    this.openMenuOrderId = null;
+    this.resetPaymentForm(order);
+  }
+
+  closeDetailPanel(): void {
+    this.detailPanelOpen = false;
+  }
+
+  toggleMenu(order: Order, event: Event): void {
+    event.stopPropagation();
+    this.openMenuOrderId = this.openMenuOrderId === order.id ? null : order.id;
+  }
+
+  closeMenu(): void {
+    this.openMenuOrderId = null;
+  }
+
   /* =========================
      FILTERS
   ========================= */
@@ -195,9 +255,10 @@ export class Orders implements OnInit {
         this.getOrderClientName(order),
         this.getOrderMainLabel(order),
         this.getOrderSubtitle(order),
-        this.getOrderStatusLabel(order.status),
+        this.getStatusLabel(order.status),
         this.getPriorityLabel(order.priority),
         this.getPaymentStatusLabel(order),
+        this.getProductionStatusLabel(order.production_status || ''),
         this.pickString(order, ['client_email', 'email']),
         this.pickString(order, ['client_phone', 'phone']),
       ]
@@ -205,13 +266,11 @@ export class Orders implements OnInit {
         .join(' ');
 
       const matchesSearch = !search || searchable.includes(search);
-
       const matchesStatus = this.matchesStatusFilter(order);
 
       const matchesPriority =
         this.priorityFilter === 'all' ||
-        order.priority === this.priorityFilter ||
-        (this.priorityFilter === 'medium' && order.priority === 'normal');
+        order.priority === this.priorityFilter;
 
       const matchesClient =
         this.clientFilter === 'all' ||
@@ -242,8 +301,12 @@ export class Orders implements OnInit {
       return this.isOrderOverdue(order);
     }
 
-    if (this.statusFilter === 'in_production') {
-      return ['in_production', 'queued', 'printing', 'postprocessing'].includes(order.status);
+    if (this.statusFilter === 'with_debt') {
+      return this.hasDebt(order);
+    }
+
+    if (this.statusFilter === 'with_failures') {
+      return !!order.production_has_failures;
     }
 
     return order.status === this.statusFilter;
@@ -262,22 +325,31 @@ export class Orders implements OnInit {
       return this.isOrderOverdue(order);
     }
 
-    if (!order.due_date) {
+    const date = this.parseDate(order.due_date);
+
+    if (!date) {
       return false;
     }
 
-    const days = this.getDaysUntil(order.due_date);
+    const today = this.startOfDay(new Date());
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+
+    const weekEnd = new Date(today);
+    weekEnd.setDate(today.getDate() + 7);
+
+    const target = this.startOfDay(date);
 
     if (this.dateFilter === 'today') {
-      return days === 0;
+      return target.getTime() === today.getTime();
     }
 
     if (this.dateFilter === 'tomorrow') {
-      return days === 1;
+      return target.getTime() === tomorrow.getTime();
     }
 
     if (this.dateFilter === 'week') {
-      return days >= 0 && days <= 7;
+      return target >= today && target <= weekEnd;
     }
 
     return true;
@@ -296,142 +368,183 @@ export class Orders implements OnInit {
   }
 
   getClients(): string[] {
-    const names = this.orders
-      .map((order: Order) => this.getOrderClientName(order))
-      .filter(Boolean);
-
-    return Array.from(new Set(names)).sort();
+    return Array
+      .from(new Set(this.orders.map((order: Order) => this.getOrderClientName(order)).filter(Boolean)))
+      .sort((a: string, b: string) => a.localeCompare(b));
   }
 
   /* =========================
-     SELECTION / MENU
+     ACTIONS
   ========================= */
 
-  selectOrder(order: Order): void {
-    this.selectedOrder = order;
-    this.openMenuOrderId = null;
+  approveOrder(order: Order): void {
+    this.runOrderAction(order, () => this.ordersService.approveOrder(order.id), 'Pedido aprobado.');
   }
 
-  toggleMenu(order: Order, event: MouseEvent): void {
-    event.stopPropagation();
-
-    this.openMenuOrderId =
-      this.openMenuOrderId === order.id
-        ? null
-        : order.id;
+  sendToProduction(order: Order): void {
+    this.runOrderAction(order, () => this.ordersService.sendToProduction(order.id), 'Pedido enviado a producción.');
   }
 
-  closeMenu(): void {
-    this.openMenuOrderId = null;
+  markReady(order: Order): void {
+    this.runOrderAction(order, () => this.ordersService.markReady(order.id), 'Pedido marcado como listo.');
   }
 
-  /* =========================
-     STATUS ACTIONS
-  ========================= */
+  markDelivered(order: Order): void {
+    this.runOrderAction(order, () => this.ordersService.markDelivered(order.id), 'Pedido entregado.');
+  }
 
-  updateStatus(order: Order, status: string): void {
-    if (!this.canUpdate(order)) {
+  cancelOrder(order: Order): void {
+    this.runOrderAction(order, () => this.ordersService.cancelOrder(order.id), 'Pedido cancelado.');
+  }
+
+  advanceOrder(order: Order): void {
+    if (this.canApprove(order)) {
+      this.approveOrder(order);
       return;
     }
 
-    this.updatingOrderId = order.id;
-    this.error = '';
-    this.successMessage = '';
+    if (this.canSendToProduction(order)) {
+      this.sendToProduction(order);
+      return;
+    }
 
-    this.ordersService.updateOrderStatus(order.id, status).subscribe({
+    if (this.canMarkReady(order)) {
+      this.markReady(order);
+      return;
+    }
+
+    if (this.canDeliver(order)) {
+      this.markDelivered(order);
+      return;
+    }
+  }
+
+  registerPayment(order: Order): void {
+    if (this.saving || this.toNumber(this.paymentAmount) <= 0) {
+      return;
+    }
+
+    this.saving = true;
+    this.error = '';
+
+    this.ordersService.registerPayment(order.id, {
+      amount: this.paymentAmount,
+      payment_method: this.paymentMethod,
+      notes: this.paymentNotes,
+      idempotency_key: `order-${order.id}-payment-${Date.now()}`,
+    }).subscribe({
       next: () => {
         this.zone.run(() => {
-          this.updatingOrderId = null;
-          this.openMenuOrderId = null;
-          this.successMessage = `Pedido ${this.getOrderNumber(order)} actualizado.`;
+          this.successMessage = 'Pago registrado.';
+          this.saving = false;
           this.loadOrders();
-          this.cdr.detectChanges();
         });
       },
       error: (error: unknown) => {
         this.zone.run(() => {
-          console.error('Error actualizando estado:', error);
-          this.error = 'No se pudo actualizar el estado del pedido.';
-          this.updatingOrderId = null;
+          console.error('Error registrando pago:', error);
+          this.error = 'No se pudo registrar el pago.';
+          this.saving = false;
           this.cdr.detectChanges();
         });
       },
     });
   }
 
-  advanceOrder(order: Order): void {
-    const nextStatus = this.getNextStatus(order);
-
-    if (!nextStatus) {
+  private runOrderAction(order: Order, action: () => any, successMessage: string): void {
+    if (this.updatingOrderId || this.saving) {
       return;
     }
 
-    this.updateStatus(order, nextStatus);
-  }
+    this.updatingOrderId = order.id;
+    this.saving = true;
+    this.error = '';
 
-  getNextStatus(order: Order): string | null {
-    const status = order.status;
-
-    if (status === 'pending' || status === 'approved') {
-      return 'queued';
-    }
-
-    if (status === 'queued') {
-      return 'printing';
-    }
-
-    if (status === 'printing' || status === 'in_production') {
-      return 'postprocessing';
-    }
-
-    if (status === 'postprocessing') {
-      return 'ready';
-    }
-
-    if (status === 'ready') {
-      return 'delivered';
-    }
-
-    if (status === 'cancelled') {
-      return 'pending';
-    }
-
-    return null;
-  }
-
-  getNextStatusLabel(order: Order): string {
-    const nextStatus = this.getNextStatus(order);
-
-    if (!nextStatus) {
-      return 'Sin acción';
-    }
-
-    const labels: Record<string, string> = {
-      queued: 'Enviar a cola',
-      printing: 'Iniciar impresión',
-      postprocessing: 'Pasar a postproceso',
-      ready: 'Marcar listo',
-      delivered: 'Entregar',
-      pending: 'Reabrir',
-    };
-
-    return labels[nextStatus] || this.getStatusLabel(nextStatus);
+    action().subscribe({
+      next: () => {
+        this.zone.run(() => {
+          this.successMessage = successMessage;
+          this.updatingOrderId = null;
+          this.saving = false;
+          this.loadOrders();
+        });
+      },
+      error: (error: unknown) => {
+        this.zone.run(() => {
+          console.error('Error actualizando pedido:', error);
+          const detail = (error as any)?.error?.detail || 'No se pudo actualizar el pedido.';
+          this.error = detail;
+          this.updatingOrderId = null;
+          this.saving = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
   }
 
   canAdvance(order: Order): boolean {
-    return !!this.getNextStatus(order) && this.canUpdate(order);
+    return this.canApprove(order) ||
+      this.canSendToProduction(order) ||
+      this.canMarkReady(order) ||
+      this.canDeliver(order);
+  }
+
+  canApprove(order: Order): boolean {
+    return order.can_approve ?? ['draft', 'pending'].includes(order.status);
+  }
+
+  canSendToProduction(order: Order): boolean {
+    return order.can_send_to_production ?? (
+      order.status === 'approved' &&
+      this.getProductionRequiredItems(order).length > 0
+    );
+  }
+
+  canMarkReady(order: Order): boolean {
+    if (order.can_mark_ready !== undefined) {
+      return order.can_mark_ready;
+    }
+
+    return ['approved', 'in_production'].includes(order.status);
+  }
+
+  canDeliver(order: Order): boolean {
+    return order.can_deliver ?? order.status === 'ready';
   }
 
   canCancel(order: Order): boolean {
-    return !['delivered', 'cancelled'].includes(order.status);
+    return order.can_cancel ?? !['delivered', 'cancelled'].includes(order.status);
   }
 
-  canUpdate(order: Order): boolean {
-    return this.updatingOrderId !== order.id;
+  getNextStatusLabel(order: Order): string {
+    if (this.canApprove(order)) {
+      return 'Aprobar pedido';
+    }
+
+    if (this.canSendToProduction(order)) {
+      return 'Enviar a producción';
+    }
+
+    if (this.canMarkReady(order)) {
+      return 'Marcar listo';
+    }
+
+    if (this.canDeliver(order)) {
+      return 'Marcar entregado';
+    }
+
+    return 'Sin acción pendiente';
+  }
+
+  private resetPaymentForm(order: Order): void {
+    const pending = this.toNumber(order.pending_amount);
+    this.paymentAmount = pending > 0 ? String(pending) : '';
+    this.paymentMethod = 'Efectivo';
+    this.paymentNotes = '';
   }
 
   /* =========================
-     KPI / SUMMARY
+     KPI / TABS
   ========================= */
 
   get kpis(): OrderKpi[] {
@@ -439,198 +552,106 @@ export class Orders implements OnInit {
       {
         label: 'Pedidos activos',
         value: String(this.getActiveCount()),
-        helper: `${this.getOverdueCount()} atrasados · ${this.getUrgentCount()} urgentes`,
-        tone: this.getOverdueCount() > 0 ? 'danger' : 'purple',
-      },
-      {
-        label: 'Facturación',
-        value: this.money(this.getTotalBilling()),
-        helper: `${this.orders.length} pedidos totales`,
-        tone: 'success',
-      },
-      {
-        label: 'Pendiente de cobro',
-        value: this.money(this.getTotalPendingAmount()),
-        helper: `${this.getDebtOrdersCount()} pedidos con saldo`,
-        tone: this.getTotalPendingAmount() > 0 ? 'warning' : 'success',
-      },
-      {
-        label: 'Listos para entregar',
-        value: String(this.getReadyCount()),
-        helper: 'Pedidos terminados',
+        helper: `${this.getInProductionCount()} en producción`,
         tone: 'blue',
       },
       {
-        label: 'Próximas entregas',
-        value: String(this.getUpcomingDeliveriesCount()),
-        helper: `${this.getDueTodayCount()} para hoy`,
-        tone: this.getDueTodayCount() > 0 ? 'warning' : 'neutral',
+        label: 'Atrasados',
+        value: String(this.getOverdueCount()),
+        helper: 'Pedidos con fecha vencida',
+        tone: this.getOverdueCount() > 0 ? 'danger' : 'success',
+      },
+      {
+        label: 'Listos',
+        value: String(this.getReadyCount()),
+        helper: 'Pendientes de entrega',
+        tone: 'success',
+      },
+      {
+        label: 'Pendiente cobro',
+        value: this.money(this.getPendingCollectionTotal()),
+        helper: `${this.getOrdersWithDebtCount()} pedidos con saldo`,
+        tone: this.getPendingCollectionTotal() > 0 ? 'warning' : 'success',
+      },
+      {
+        label: 'Fallas producción',
+        value: String(this.getOrdersWithFailuresCount()),
+        helper: 'Requieren revisión operativa',
+        tone: this.getOrdersWithFailuresCount() > 0 ? 'danger' : 'purple',
       },
     ];
   }
 
   get tabItems(): OrderTabItem[] {
     return [
-      {
-        key: 'all',
-        label: 'Todos',
-        count: this.orders.length,
-      },
-      {
-        key: 'active',
-        label: 'Activos',
-        count: this.getActiveCount(),
-      },
-      {
-        key: 'in_production',
-        label: 'Producción',
-        count: this.getInProductionCount(),
-      },
-      {
-        key: 'ready',
-        label: 'Listos',
-        count: this.getReadyCount(),
-      },
-      {
-        key: 'delivered',
-        label: 'Entregados',
-        count: this.getDeliveredCount(),
-      },
-      {
-        key: 'overdue',
-        label: 'Atrasados',
-        count: this.getOverdueCount(),
-      },
-      {
-        key: 'cancelled',
-        label: 'Cancelados',
-        count: this.getCancelledCount(),
-      },
+      { key: 'all', label: 'Todos', count: this.orders.length },
+      { key: 'active', label: 'Activos', count: this.getActiveCount() },
+      { key: 'pending', label: 'Pendientes', count: this.getStatusCount('pending') },
+      { key: 'approved', label: 'Aprobados', count: this.getStatusCount('approved') },
+      { key: 'in_production', label: 'Producción', count: this.getInProductionCount() },
+      { key: 'ready', label: 'Listos', count: this.getReadyCount() },
+      { key: 'with_debt', label: 'A cobrar', count: this.getOrdersWithDebtCount() },
+      { key: 'overdue', label: 'Atrasados', count: this.getOverdueCount() },
     ];
   }
 
-  getTotalBilling(): number {
-    return this.orders.reduce(
-      (sum: number, order: Order) => sum + this.toNumber((order as any).final_price),
-      0,
-    );
+  getActiveCount(): number {
+    return this.orders.filter((order: Order) => !['delivered', 'cancelled'].includes(order.status)).length;
   }
 
-  getTotalPaidAmount(): number {
-    return this.orders.reduce(
-      (sum: number, order: Order) => sum + this.toNumber((order as any).paid_amount),
-      0,
-    );
+  getStatusCount(status: string): number {
+    return this.orders.filter((order: Order) => order.status === status).length;
   }
 
-  getTotalPendingAmount(): number {
-    return this.orders.reduce(
-      (sum: number, order: Order) => sum + this.toNumber((order as any).pending_amount),
-      0,
-    );
+  getPendingCount(): number {
+    return this.getStatusCount('pending');
   }
 
-  getAverageTicket(): number {
-    if (!this.orders.length) {
-      return 0;
-    }
+  getApprovedCount(): number {
+    return this.getStatusCount('approved');
+  }
 
-    return this.getTotalBilling() / this.orders.length;
+  getInProductionCount(): number {
+    return this.orders.filter((order: Order) => {
+      return order.status === 'in_production' ||
+        ['planned', 'materials_reserved', 'in_progress', 'postprocess', 'quality_check'].includes(order.production_status || '');
+    }).length;
+  }
+
+  getReadyCount(): number {
+    return this.getStatusCount('ready');
+  }
+
+  getDeliveredCount(): number {
+    return this.getStatusCount('delivered');
+  }
+
+  getCancelledCount(): number {
+    return this.getStatusCount('cancelled');
   }
 
   getOverdueCount(): number {
     return this.orders.filter((order: Order) => this.isOrderOverdue(order)).length;
   }
 
-  getReadyCount(): number {
-    return this.orders.filter((order: Order) => order.status === 'ready').length;
-  }
-
-  getPendingCount(): number {
-    return this.orders.filter(
-      (order: Order) => ['pending', 'approved'].includes(order.status),
-    ).length;
-  }
-
-  getInProductionCount(): number {
-    return this.orders.filter(
-      (order: Order) =>
-        ['queued', 'printing', 'postprocessing', 'in_production'].includes(order.status),
-    ).length;
-  }
-
-  getDeliveredCount(): number {
-    return this.orders.filter((order: Order) => order.status === 'delivered').length;
-  }
-
-  getCancelledCount(): number {
-    return this.orders.filter((order: Order) => order.status === 'cancelled').length;
-  }
-
-  getActiveCount(): number {
-    return this.orders.filter(
-      (order: Order) => !['delivered', 'cancelled'].includes(order.status),
-    ).length;
-  }
-
-  getUrgentCount(): number {
-    return this.orders.filter(
-      (order: Order) => ['urgent', 'high'].includes(order.priority),
-    ).length;
-  }
-
-  getDebtOrdersCount(): number {
+  getOrdersWithDebtCount(): number {
     return this.orders.filter((order: Order) => this.hasDebt(order)).length;
   }
 
-  getUpcomingDeliveriesCount(): number {
-    return this.orders.filter((order: Order) => {
-      if (!order.due_date || order.status === 'delivered' || order.status === 'cancelled') {
-        return false;
-      }
-
-      const days = this.getDaysUntil(order.due_date);
-
-      return days >= 0 && days <= 7;
-    }).length;
+  getOrdersWithFailuresCount(): number {
+    return this.orders.filter((order: Order) => !!order.production_has_failures).length;
   }
 
-  getDueTodayCount(): number {
-    return this.orders.filter((order: Order) => {
-      if (!order.due_date || ['delivered', 'cancelled'].includes(order.status)) {
-        return false;
-      }
-
-      return this.getDaysUntil(order.due_date) === 0;
-    }).length;
+  getPendingCollectionTotal(): number {
+    return this.orders.reduce((sum: number, order: Order) => sum + this.toNumber(order.pending_amount), 0);
   }
 
-  getDueThisWeekCount(): number {
-    return this.orders.filter((order: Order) => {
-      if (!order.due_date || ['delivered', 'cancelled'].includes(order.status)) {
-        return false;
-      }
-
-      const days = this.getDaysUntil(order.due_date);
-
-      return days >= 0 && days <= 7;
-    }).length;
+  getTotalBilled(): number {
+    return this.orders.reduce((sum: number, order: Order) => sum + this.toNumber(order.final_price), 0);
   }
 
-  getOnTimeRate(): number {
-    const finished = this.orders.filter(
-      (order: Order) => order.status === 'delivered',
-    );
-
-    if (!finished.length) {
-      return 0;
-    }
-
-    const onTime = finished.filter(
-      (order: Order) => !this.isOrderOverdue(order),
-    ).length;
-
-    return Math.round((onTime / finished.length) * 100);
+  getTotalCollected(): number {
+    return this.orders.reduce((sum: number, order: Order) => sum + this.toNumber(order.paid_amount), 0);
   }
 
   /* =========================
@@ -638,60 +659,81 @@ export class Orders implements OnInit {
   ========================= */
 
   getOrderNumber(order: Order): string {
-    return this.pickString(order, ['order_number']) || `OT-${order.id}`;
+    return order.order_number || `OT-${order.id}`;
   }
 
   getOrderClientName(order: Order): string {
-    const name = this.pickString(order, ['client_name', 'client_full_name', 'customer_name']);
+    return order.client_name || this.pickString(order, ['client_display_name', 'customer_name']) || 'Sin cliente';
+  }
 
-    if (name && !name.includes('bound method')) {
-      return name;
+  getClientInitials(name: string): string {
+    const parts = name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2);
+
+    if (parts.length === 0) {
+      return 'CL';
     }
 
-    const clientId = this.pickString(order, ['client']);
-
-    return clientId ? `Cliente #${clientId}` : 'Cliente sin asignar';
+    return parts.map((part: string) => part.charAt(0).toUpperCase()).join('');
   }
 
   getOrderMainLabel(order: Order): string {
-    const value = this.pickString(order, [
-      'item_name',
-      'file_name',
-      'product_name',
-      'project_name',
-      'title',
-      'name',
-      'description',
-    ]);
+    const firstItem = this.getFirstActiveItem(order);
 
-    if (value) {
-      return value;
+    if (!firstItem) {
+      return 'Sin ítems cargados';
     }
 
-    const notes = this.pickString(order, ['notes']);
-
-    if (notes) {
-      return notes.slice(0, 70);
+    if ((order.items || []).length <= 1) {
+      return firstItem.name || firstItem.product_name || 'Ítem sin nombre';
     }
 
-    return 'Pedido sin descripción';
+    return `${firstItem.name || firstItem.product_name || 'Ítem'} + ${(order.items || []).length - 1} más`;
   }
 
   getOrderSubtitle(order: Order): string {
-    const parts = [
-      this.pickString(order, ['material_name']),
-      this.pickString(order, ['printer_name']),
-      this.getItemsCount(order) > 0 ? `${this.getItemsCount(order)} items` : '',
-    ].filter(Boolean);
+    const items = order.items || [];
+    const requiresProduction = this.getProductionRequiredItems(order).length;
 
-    return parts.length ? parts.join(' · ') : this.getOrderClientName(order);
+    if (requiresProduction > 0) {
+      return `${requiresProduction} ítem/s requieren producción`;
+    }
+
+    if (items.length > 0) {
+      return `${items.length} ítem/s · sin producción`;
+    }
+
+    return order.quote_number ? `Desde presupuesto ${order.quote_number}` : 'Pedido manual';
   }
 
   getOrderTechnicalLabel(order: Order): string {
-    const material = this.pickString(order, ['material_name']) || 'Sin material';
-    const printer = this.pickString(order, ['printer_name']) || 'Sin impresora';
+    const item = this.getFirstActiveItem(order);
 
-    return `${material} · ${printer}`;
+    if (!item) {
+      return 'Sin información técnica.';
+    }
+
+    const parts = [
+      this.getItemTypeLabel(item.item_type),
+      item.product_name,
+      item.product_variant_name,
+      item.bom_name ? `BOM ${item.bom_name}` : '',
+      item.inventory_name,
+      item.service_name,
+    ].filter(Boolean);
+
+    return parts.join(' · ') || 'Sin información técnica.';
+  }
+
+  getFirstActiveItem(order: Order): OrderItem | null {
+    return (order.items || []).find((item: OrderItem) => item.active !== false) || (order.items || [])[0] || null;
+  }
+
+  getProductionRequiredItems(order: Order): OrderItem[] {
+    return (order.items || []).filter((item: OrderItem) => item.active !== false && item.requires_production);
   }
 
   getOrderDeliveryLabel(order: Order): string {
@@ -699,33 +741,45 @@ export class Orders implements OnInit {
       return 'Sin fecha';
     }
 
-    if (order.status === 'delivered') {
-      return 'Entregado';
-    }
-
     if (this.isOrderOverdue(order)) {
       return 'Atrasado';
     }
 
-    const days = this.getDaysUntil(order.due_date);
+    const due = this.parseDate(order.due_date);
 
-    if (days === 0) {
+    if (!due) {
+      return 'Sin fecha';
+    }
+
+    const today = this.startOfDay(new Date());
+    const target = this.startOfDay(due);
+    const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+
+    if (diffDays === 0) {
       return 'Entrega hoy';
     }
 
-    if (days === 1) {
+    if (diffDays === 1) {
       return 'Entrega mañana';
     }
 
-    return `Faltan ${days} días`;
+    if (diffDays > 1 && diffDays <= 7) {
+      return `En ${diffDays} días`;
+    }
+
+    return this.formatDate(order.due_date);
   }
 
   getOrderHealth(order: Order): OrderHealth {
-    if (this.isOrderOverdue(order) || order.priority === 'urgent') {
+    if (order.status === 'cancelled') {
+      return 'neutral';
+    }
+
+    if (order.production_has_failures || this.isOrderOverdue(order)) {
       return 'danger';
     }
 
-    if (order.priority === 'high' || this.getDaysUntil(order.due_date) <= 1) {
+    if (this.hasDebt(order) && ['ready', 'delivered'].includes(order.status)) {
       return 'warning';
     }
 
@@ -733,99 +787,66 @@ export class Orders implements OnInit {
       return 'success';
     }
 
-    if (['queued', 'printing', 'postprocessing', 'in_production'].includes(order.status)) {
+    if (order.status === 'in_production') {
       return 'blue';
+    }
+
+    if (order.status === 'approved') {
+      return 'purple';
     }
 
     return 'neutral';
   }
 
   getOrderRowClass(order: Order): string {
-    if (this.isOrderOverdue(order) || order.priority === 'urgent') {
+    if (this.isOrderOverdue(order)) {
       return 'danger-row';
     }
 
-    if (order.priority === 'high') {
+    if (this.hasDebt(order) && ['ready', 'delivered'].includes(order.status)) {
       return 'warning-row';
     }
 
     return '';
   }
 
-  isOrderOverdue(order: Order): boolean {
-    if (Boolean((order as any).is_overdue)) {
-      return true;
-    }
-
-    if (!order.due_date) {
-      return false;
-    }
-
-    if (['delivered', 'cancelled'].includes(order.status)) {
-      return false;
-    }
-
-    return this.getDaysUntil(order.due_date) < 0;
-  }
-
-  getItemsCount(order: Order): number {
-    return (order as any).items?.length || 0;
-  }
-
-  hasDebt(order: Order): boolean {
-    return this.toNumber((order as any).pending_amount) > 0;
-  }
-
-  getClientInitials(name: string | null | undefined): string {
-    if (!name) {
-      return 'CL';
-    }
-
-    const initials = name
-      .split(' ')
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part: string) => part[0])
-      .join('')
-      .toUpperCase();
-
-    return initials || 'CL';
-  }
-
-  /* =========================
-     LABELS / CLASSES
-  ========================= */
-
   getStatusLabel(status: string): string {
     const labels: Record<string, string> = {
       draft: 'Borrador',
       pending: 'Pendiente',
       approved: 'Aprobado',
-      queued: 'En cola',
       in_production: 'En producción',
-      printing: 'Imprimiendo',
-      postprocessing: 'Postproceso',
       ready: 'Listo',
       delivered: 'Entregado',
       cancelled: 'Cancelado',
     };
 
-    return labels[status] || status;
+    return labels[status] || status || '-';
   }
 
-  getOrderStatusLabel(status: string): string {
-    return this.getStatusLabel(status);
-  }
+  getProductionStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+      none: 'Sin producción',
+      draft: 'Borrador',
+      pending: 'Pendiente',
+      planned: 'Planificada',
+      materials_reserved: 'Material reservado',
+      in_progress: 'En producción',
+      postprocess: 'Postproceso',
+      quality_check: 'Control de calidad',
+      partially_finished: 'Parcial',
+      finished: 'Finalizada',
+      failed: 'Fallida',
+      cancelled: 'Cancelada',
+    };
 
-  getStatusClass(status: string): string {
-    return `status-${status || 'pending'}`;
+    return labels[status] || status || 'Sin producción';
   }
 
   getPriorityLabel(priority: string): string {
     const labels: Record<string, string> = {
       low: 'Baja',
       normal: 'Normal',
-      medium: 'Media',
       high: 'Alta',
       urgent: 'Urgente',
     };
@@ -833,52 +854,106 @@ export class Orders implements OnInit {
     return labels[priority] || priority || 'Normal';
   }
 
+  getSaleTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      cash: 'Contado',
+      deposit: 'Seña + saldo',
+      account: 'Cuenta corriente',
+      consignment: 'Consignación',
+    };
+
+    return labels[type] || type || '-';
+  }
+
+  getPaymentStatusLabel(order: Order): string {
+    const labels: Record<string, string> = {
+      pending: 'Pendiente',
+      partial: 'Parcial',
+      paid: 'Pagado',
+      overdue: 'Vencido',
+      cancelled: 'Cancelado',
+    };
+
+    return labels[order.payment_status] || order.payment_status || '-';
+  }
+
+  getItemTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      printed_product: 'Producto impreso',
+      custom_product: 'Personalizado',
+      design_service: 'Diseño',
+      training: 'Capacitación',
+      machine_sale: 'Venta de máquina',
+      technical_service: 'Servicio técnico',
+      repair: 'Reparación',
+      material_sale: 'Venta de material',
+      accessory_sale: 'Accesorio',
+      other: 'Otro',
+    };
+
+    return labels[type] || type || '-';
+  }
+
+  getProgressValue(order: Order): number {
+    const productionProgress = this.toNumber(order.production_progress);
+
+    if (productionProgress > 0 && order.status === 'in_production') {
+      return Math.min(100, Math.round(productionProgress));
+    }
+
+    return Math.min(100, Math.max(0, Math.round(this.toNumber(order.progress_percent))));
+  }
+
+  getProgressWidth(order: Order): string {
+    return `${this.getProgressValue(order)}%`;
+  }
+
+  getPaymentProgress(order: Order): number {
+    const total = this.toNumber(order.final_price);
+
+    if (total <= 0) {
+      return 0;
+    }
+
+    return Math.min(100, Math.round((this.toNumber(order.paid_amount) / total) * 100));
+  }
+
+  hasDebt(order: Order): boolean {
+    return this.toNumber(order.pending_amount) > 0;
+  }
+
+  isOrderOverdue(order: Order): boolean {
+    if (order.is_overdue !== undefined) {
+      return !!order.is_overdue;
+    }
+
+    if (!order.due_date || ['delivered', 'cancelled'].includes(order.status)) {
+      return false;
+    }
+
+    const date = this.parseDate(order.due_date);
+
+    if (!date) {
+      return false;
+    }
+
+    return this.startOfDay(date) < this.startOfDay(new Date());
+  }
+
+  getStatusClass(status: string): string {
+    return `status-${status || 'pending'}`;
+  }
+
+  getProductionStatusClass(status: string): string {
+    return `production-${status || 'none'}`;
+  }
+
   getPriorityClass(priority: string): string {
     return `priority-${priority || 'normal'}`;
   }
 
-  getPaymentStatusLabel(order: Order): string {
-    const status = this.pickString(order, ['payment_status']);
-
-    if (status) {
-      const labels: Record<string, string> = {
-        pending: 'Pendiente',
-        partial: 'Parcial',
-        paid: 'Pagado',
-        overdue: 'Vencido',
-        cancelled: 'Cancelado',
-      };
-
-      return labels[status] || status;
-    }
-
-    if (this.toNumber((order as any).pending_amount) <= 0) {
-      return 'Pagado';
-    }
-
-    if (this.toNumber((order as any).paid_amount) > 0) {
-      return 'Parcial';
-    }
-
-    return 'Pendiente';
-  }
-
   getPaymentStatusClass(order: Order): string {
-    const label = this.getPaymentStatusLabel(order).toLowerCase();
-
-    if (label.includes('pagado')) {
-      return 'payment-paid';
-    }
-
-    if (label.includes('parcial')) {
-      return 'payment-partial';
-    }
-
-    if (label.includes('vencido')) {
-      return 'payment-overdue';
-    }
-
-    return 'payment-pending';
+    return `payment-${order.payment_status || 'pending'}`;
   }
 
   getHealthClass(health: OrderHealth | string): string {
@@ -890,84 +965,289 @@ export class Orders implements OnInit {
   }
 
   /* =========================
-     PROGRESS
+     DETAIL HELPERS
   ========================= */
 
-  getProgressValue(order: Order): number {
-    const progress = this.toNumber((order as any).progress_percent);
-
-    if (progress > 0) {
-      return Math.min(Math.max(progress, 0), 100);
-    }
-
-    const values: Record<string, number> = {
-      draft: 0,
-      pending: 10,
-      approved: 18,
-      queued: 28,
-      in_production: 50,
-      printing: 55,
-      postprocessing: 76,
-      ready: 92,
-      delivered: 100,
-      cancelled: 0,
-    };
-
-    return values[order.status] ?? 0;
+  getProductionSummaries(order: Order): OrderProductionSummary[] {
+    return order.production_queues || [];
   }
 
-  getProgressWidth(order: Order): string {
-    return `${this.getProgressValue(order)}%`;
+  getOrderImages(order: Order | null): string[] {
+    if (!order) {
+      return [];
+    }
+
+    const urls: string[] = [];
+
+    const pushIfImage = (value: unknown): void => {
+      if (!value) {
+        return;
+      }
+
+      const text = String(value).trim();
+
+      if (!text) {
+        return;
+      }
+
+      if (this.looksLikeImageUrl(text)) {
+        urls.push(text);
+      }
+    };
+
+    (order.attachments || []).forEach((attachment: OrderAttachment) => {
+      pushIfImage(attachment.file_url);
+      pushIfImage(attachment.file);
+    });
+
+    (order.items || []).forEach((item: any) => {
+      pushIfImage(item.image);
+      pushIfImage(item.image_url);
+      pushIfImage(item.main_image);
+      pushIfImage(item.main_image_url);
+      pushIfImage(item.preview_url);
+      pushIfImage(item.thumbnail_url);
+    });
+
+    return Array.from(new Set(urls));
+  }
+
+  private looksLikeImageUrl(value: string): boolean {
+    const lower = value.toLowerCase();
+
+    return (
+      lower.startsWith('http://') ||
+      lower.startsWith('https://') ||
+      lower.startsWith('/media/') ||
+      lower.startsWith('/uploads/') ||
+      lower.startsWith('data:image/') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.webp') ||
+      lower.endsWith('.gif')
+    );
+  }
+
+  getOrderTimeline(order: Order): OrderTimelineStep[] {
+    const currentIndex = this.getTimelineIndex(order);
+    const failedIndex = order.status === 'cancelled' ? currentIndex : null;
+
+    const firstPayment = (order.payments || [])[0] || null;
+    const firstProduction = this.getProductionSummaries(order)[0] || null;
+
+    return [
+      {
+        key: 'created',
+        label: 'Pedido creado',
+        description: order.quote_number ? `Desde presupuesto ${order.quote_number}` : 'Pedido cargado manualmente',
+        date: this.formatDateTime(order.created_at),
+        status: this.getTimelineStatus(0, currentIndex, failedIndex),
+      },
+      {
+        key: 'approved',
+        label: 'Pedido aprobado',
+        description: 'Confirmación comercial para avanzar.',
+        date: this.formatDateTime(order.approved_at),
+        status: this.getTimelineStatus(1, currentIndex, failedIndex),
+      },
+      {
+        key: 'payment',
+        label: 'Pago / seña',
+        description: this.getPaymentTimelineDescription(order),
+        date: this.formatDateTime(firstPayment?.created_at || firstPayment?.payment_date),
+        status: this.getPaymentTimelineStatus(order, currentIndex),
+      },
+      {
+        key: 'production',
+        label: 'Producción',
+        description: firstProduction ? `${firstProduction.code} · ${this.getProductionStatusLabel(firstProduction.status)}` : 'Sin producción asociada todavía',
+        date: '',
+        status: this.getProductionTimelineStatus(order, currentIndex),
+      },
+      {
+        key: 'ready',
+        label: 'Listo para entregar',
+        description: 'Pedido terminado y disponible para entrega.',
+        date: this.formatDateTime(order.ready_at),
+        status: this.getTimelineStatus(4, currentIndex, failedIndex),
+      },
+      {
+        key: 'delivered',
+        label: 'Entregado',
+        description: this.hasDebt(order) ? 'Entregado con saldo pendiente.' : 'Pedido entregado al cliente.',
+        date: this.formatDateTime(order.delivered_at),
+        status: this.getTimelineStatus(5, currentIndex, failedIndex),
+      },
+      {
+        key: 'paid',
+        label: 'Pago completo',
+        description: this.hasDebt(order) ? `Falta cobrar ${this.money(order.pending_amount)}` : 'Pedido pagado completamente.',
+        date: '',
+        status: this.hasDebt(order) ? 'pending' : 'done',
+      },
+    ];
+  }
+
+  private getTimelineIndex(order: Order): number {
+    if (order.status === 'cancelled') {
+      return 0;
+    }
+
+    if (order.status === 'delivered') {
+      return 5;
+    }
+
+    if (order.status === 'ready') {
+      return 4;
+    }
+
+    if (order.status === 'in_production') {
+      return 3;
+    }
+
+    if (this.getProductionSummaries(order).length > 0) {
+      return 3;
+    }
+
+    if (order.payment_status === 'partial' || order.payment_status === 'paid') {
+      return 2;
+    }
+
+    if (order.status === 'approved') {
+      return 1;
+    }
+
+    return 0;
+  }
+
+  private getTimelineStatus(index: number, currentIndex: number, failedIndex: number | null): TimelineStatus {
+    if (failedIndex !== null && index === failedIndex) {
+      return 'failed';
+    }
+
+    if (index < currentIndex) {
+      return 'done';
+    }
+
+    if (index === currentIndex) {
+      return 'current';
+    }
+
+    return 'pending';
+  }
+
+  getTimelineClass(step: OrderTimelineStep): string {
+    return `timeline-${step.status}`;
+  }
+
+  private getPaymentTimelineDescription(order: Order): string {
+    if (order.payment_status === 'paid') {
+      return `Pagado: ${this.money(order.paid_amount)}`;
+    }
+
+    if (order.payment_status === 'partial') {
+      return `Pagado ${this.money(order.paid_amount)} · pendiente ${this.money(order.pending_amount)}`;
+    }
+
+    return `Pendiente de cobro: ${this.money(order.pending_amount)}`;
+  }
+
+  private getPaymentTimelineStatus(order: Order, currentIndex: number): TimelineStatus {
+    if (order.payment_status === 'paid') {
+      return 'done';
+    }
+
+    if (order.payment_status === 'partial') {
+      return 'current';
+    }
+
+    if (currentIndex >= 2) {
+      return 'current';
+    }
+
+    return 'pending';
+  }
+
+  private getProductionTimelineStatus(order: Order, currentIndex: number): TimelineStatus {
+    if (order.production_has_failures) {
+      return 'failed';
+    }
+
+    if (order.production_ready || order.production_status === 'finished') {
+      return 'done';
+    }
+
+    if (this.getProductionSummaries(order).length > 0 || currentIndex >= 3) {
+      return 'current';
+    }
+
+    return 'pending';
   }
 
   /* =========================
-     LISTS
+     BOTTOM LISTS
   ========================= */
-
-  getTopClients(): ClientTotal[] {
-    const totals: Record<string, ClientTotal> = {};
-
-    for (const order of this.orders) {
-      const name = this.getOrderClientName(order);
-
-      if (!totals[name]) {
-        totals[name] = {
-          name,
-          total: 0,
-          orders: 0,
-        };
-      }
-
-      totals[name].total += this.toNumber((order as any).final_price);
-      totals[name].orders += 1;
-    }
-
-    return Object.values(totals)
-      .sort((a: ClientTotal, b: ClientTotal) => b.total - a.total)
-      .slice(0, 5);
-  }
 
   getUpcomingDeliveries(): UpcomingDelivery[] {
     return this.orders
       .filter((order: Order) => {
-        if (!order.due_date || ['delivered', 'cancelled'].includes(order.status)) {
-          return false;
-        }
-
-        return this.getDaysUntil(order.due_date) <= 10;
+        return !!order.due_date && !['delivered', 'cancelled'].includes(order.status);
       })
-      .sort((a: Order, b: Order) => {
-        const dateA = new Date(a.due_date || '').getTime();
-        const dateB = new Date(b.due_date || '').getTime();
-
-        return dateA - dateB;
-      })
+      .sort((a: Order, b: Order) => String(a.due_date).localeCompare(String(b.due_date)))
       .slice(0, 5)
       .map((order: Order) => ({
         order,
         label: this.getOrderDeliveryLabel(order),
         health: this.getOrderHealth(order),
       }));
+  }
+
+  getTopClients(): ClientTotal[] {
+    const map = new Map<string, ClientTotal>();
+
+    this.orders.forEach((order: Order) => {
+      const name = this.getOrderClientName(order);
+      const current = map.get(name) || {
+        name,
+        total: 0,
+        orders: 0,
+      };
+
+      current.total += this.toNumber(order.final_price);
+      current.orders += 1;
+      map.set(name, current);
+    });
+
+    return Array
+      .from(map.values())
+      .sort((a: ClientTotal, b: ClientTotal) => b.total - a.total)
+      .slice(0, 5);
+  }
+
+  getOnTimeRate(): number {
+    const delivered = this.orders.filter((order: Order) => order.status === 'delivered');
+
+    if (delivered.length === 0) {
+      return 0;
+    }
+
+    const onTime = delivered.filter((order: Order) => {
+      if (!order.due_date || !order.delivered_at) {
+        return true;
+      }
+
+      const due = this.parseDate(order.due_date);
+      const deliveredAt = this.parseDate(order.delivered_at);
+
+      if (!due || !deliveredAt) {
+        return true;
+      }
+
+      return this.startOfDay(deliveredAt) <= this.startOfDay(due);
+    }).length;
+
+    return Math.round((onTime / delivered.length) * 100);
   }
 
   /* =========================
@@ -980,13 +1260,14 @@ export class Orders implements OnInit {
       'Cliente',
       'Trabajo',
       'Estado',
+      'Producción',
       'Prioridad',
       'Pago',
       'Total',
       'Pagado',
       'Pendiente',
       'Entrega',
-      'Acción sugerida',
+      'Atrasado',
     ];
 
     const rows = this.filteredOrders.map((order: Order) => [
@@ -994,27 +1275,21 @@ export class Orders implements OnInit {
       this.getOrderClientName(order),
       this.getOrderMainLabel(order),
       this.getStatusLabel(order.status),
+      this.getProductionStatusLabel(order.production_status || 'none'),
       this.getPriorityLabel(order.priority),
       this.getPaymentStatusLabel(order),
-      this.toNumber((order as any).final_price),
-      this.toNumber((order as any).paid_amount),
-      this.toNumber((order as any).pending_amount),
+      this.toNumber(order.final_price),
+      this.toNumber(order.paid_amount),
+      this.toNumber(order.pending_amount),
       this.formatDate(order.due_date),
-      this.getNextStatusLabel(order),
+      this.isOrderOverdue(order) ? 'Sí' : 'No',
     ]);
 
-    const csvContent = [
-      headers,
-      ...rows,
-    ]
-      .map((row) =>
-        row
-          .map((value) => this.formatCsvValue(value))
-          .join(','),
-      )
+    const csv = [headers, ...rows]
+      .map((row) => row.map((value) => this.formatCsvValue(value)).join(','))
       .join('\n');
 
-    this.downloadCsv(csvContent);
+    this.downloadCsv(csv);
   }
 
   private downloadCsv(csv: string): void {
@@ -1046,26 +1321,6 @@ export class Orders implements OnInit {
      FORMATTERS
   ========================= */
 
-  formatDate(value: string | null | undefined): string {
-    if (!value) {
-      return '-';
-    }
-
-    const date = value.includes('T')
-      ? new Date(value)
-      : new Date(`${value}T00:00:00`);
-
-    if (Number.isNaN(date.getTime())) {
-      return '-';
-    }
-
-    return new Intl.DateTimeFormat('es-AR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    }).format(date);
-  }
-
   money(value: string | number | null | undefined): string {
     return new Intl.NumberFormat('es-AR', {
       style: 'currency',
@@ -1080,32 +1335,42 @@ export class Orders implements OnInit {
     }).format(this.toNumber(value));
   }
 
-  percent(value: string | number | null | undefined): string {
-    return `${new Intl.NumberFormat('es-AR', {
-      maximumFractionDigits: 1,
-    }).format(this.toNumber(value))}%`;
+  formatDate(value: string | null | undefined): string {
+    if (!value) {
+      return 'Sin fecha';
+    }
+
+    const date = this.parseDate(value);
+
+    if (!date) {
+      return 'Sin fecha';
+    }
+
+    return new Intl.DateTimeFormat('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(date);
   }
 
-  private getDaysUntil(value: string | null | undefined): number {
+  formatDateTime(value: string | null | undefined): string {
     if (!value) {
-      return 9999;
+      return '';
     }
 
-    const today = new Date();
-    const date = value.includes('T')
-      ? new Date(value)
-      : new Date(`${value}T00:00:00`);
+    const date = this.parseDate(value);
 
-    today.setHours(0, 0, 0, 0);
-    date.setHours(0, 0, 0, 0);
-
-    if (Number.isNaN(date.getTime())) {
-      return 9999;
+    if (!date) {
+      return '';
     }
 
-    const difference = date.getTime() - today.getTime();
-
-    return Math.ceil(difference / (1000 * 60 * 60 * 24));
+    return new Intl.DateTimeFormat('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
   }
 
   private formatDateKey(date: Date): string {
@@ -1114,6 +1379,27 @@ export class Orders implements OnInit {
     const day = String(date.getDate()).padStart(2, '0');
 
     return `${year}-${month}-${day}`;
+  }
+
+  private parseDate(value: string | null | undefined): Date | null {
+    if (!value) {
+      return null;
+    }
+
+    const text = String(value);
+    const date = text.includes('T') ? new Date(text) : new Date(`${text}T00:00:00`);
+
+    if (Number.isNaN(date.getTime())) {
+      return null;
+    }
+
+    return date;
+  }
+
+  private startOfDay(date: Date): Date {
+    const copy = new Date(date);
+    copy.setHours(0, 0, 0, 0);
+    return copy;
   }
 
   private normalize(value: string | number | null | undefined): string {
@@ -1131,11 +1417,11 @@ export class Orders implements OnInit {
     return Number.isFinite(numberValue) ? numberValue : 0;
   }
 
-  private pickString(order: Order, keys: string[]): string {
-    const source = order as any;
+  private pickString(source: unknown, keys: string[]): string {
+    const object = source as any;
 
     for (const key of keys) {
-      const value = source[key];
+      const value = object?.[key];
 
       if (value === null || value === undefined || value === '') {
         continue;
@@ -1163,15 +1449,39 @@ export class Orders implements OnInit {
     return `${kpi.label}-${index}`;
   }
 
+  trackItem(index: number, item: OrderItem): number {
+    return item.id;
+  }
+
+  trackPayment(index: number, payment: OrderPayment): number {
+    return payment.id;
+  }
+
+  trackAttachment(index: number, attachment: OrderAttachment): number {
+    return attachment.id;
+  }
+
+  trackProduction(index: number, production: OrderProductionSummary): number {
+    return production.id;
+  }
+
+  trackTimeline(index: number, step: OrderTimelineStep): string {
+    return step.key;
+  }
+
   trackClient(index: number, client: string): string {
     return client;
+  }
+
+  trackUpcomingDelivery(index: number, item: UpcomingDelivery): number {
+    return item.order.id;
   }
 
   trackClientTotal(index: number, client: ClientTotal): string {
     return client.name;
   }
 
-  trackUpcomingDelivery(index: number, item: UpcomingDelivery): number {
-    return item.order.id;
+  trackImage(index: number, image: string): string {
+    return image;
   }
 }

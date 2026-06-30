@@ -1,6 +1,7 @@
-from rest_framework import serializers
 from decimal import Decimal
+
 from django.db.models import Sum
+from rest_framework import serializers
 
 from .models import (
     Order,
@@ -12,6 +13,33 @@ from .models import (
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(
+        source="product.name",
+        read_only=True,
+    )
+    product_sku = serializers.CharField(
+        source="product.sku",
+        read_only=True,
+    )
+    product_variant_name = serializers.CharField(
+        source="product_variant.name",
+        read_only=True,
+    )
+    bom_name = serializers.CharField(
+        source="bom.name",
+        read_only=True,
+    )
+    inventory_name = serializers.CharField(
+        source="inventory.name",
+        read_only=True,
+    )
+    inventory_sku = serializers.CharField(
+        source="inventory.sku",
+        read_only=True,
+    )
+    production_count = serializers.SerializerMethodField()
+    production_status = serializers.SerializerMethodField()
+    production_progress = serializers.SerializerMethodField()
 
     class Meta:
         model = OrderItem
@@ -23,8 +51,19 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "priority",
             "name",
             "description",
+            "product",
+            "product_name",
+            "product_sku",
+            "product_variant",
+            "product_variant_name",
+            "bom",
+            "bom_name",
+            "service_name",
+            "service_category",
             "file",
             "inventory",
+            "inventory_name",
+            "inventory_sku",
             "quantity",
             "unit_price",
             "total_price",
@@ -43,6 +82,9 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "active",
             "idempotency_key",
             "is_overdue",
+            "production_count",
+            "production_status",
+            "production_progress",
             "created_at",
             "updated_at",
         ]
@@ -51,13 +93,64 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "estimated_profit",
             "real_profit",
             "is_overdue",
+            "production_count",
+            "production_status",
+            "production_progress",
             "created_at",
             "updated_at",
         ]
 
+    def get_production_queues(self, obj):
+        relation = getattr(obj, "production_queues", None)
+
+        if not relation:
+            return []
+
+        return list(relation.all())
+
+    def get_production_count(self, obj):
+        return len(self.get_production_queues(obj))
+
+    def get_production_status(self, obj):
+        queues = self.get_production_queues(obj)
+
+        if not queues:
+            return "none"
+
+        if any(queue.status == "failed" for queue in queues):
+            return "failed"
+
+        if all(queue.status == "finished" for queue in queues):
+            return "finished"
+
+        if any(queue.status in ["in_progress", "postprocess", "quality_check"] for queue in queues):
+            return "in_progress"
+
+        if any(queue.status == "materials_reserved" for queue in queues):
+            return "materials_reserved"
+
+        return queues[0].status
+
+    def get_production_progress(self, obj):
+        queues = self.get_production_queues(obj)
+
+        if not queues:
+            return 0
+
+        total = sum(
+            Decimal(str(getattr(queue, "progress_percent", 0) or 0))
+            for queue in queues
+        )
+
+        return round(total / len(queues), 2)
+
 
 class OrderPaymentSerializer(serializers.ModelSerializer):
     financial_movement_id = serializers.SerializerMethodField()
+    created_by_username = serializers.CharField(
+        source="created_by.username",
+        read_only=True,
+    )
 
     class Meta:
         model = OrderPayment
@@ -70,11 +163,13 @@ class OrderPaymentSerializer(serializers.ModelSerializer):
             "payment_method",
             "notes",
             "created_by",
+            "created_by_username",
             "created_at",
             "financial_movement_id",
         ]
         read_only_fields = [
             "created_by",
+            "created_by_username",
             "created_at",
             "financial_movement_id",
         ]
@@ -147,7 +242,12 @@ class OrderPaymentSerializer(serializers.ModelSerializer):
 
         return attrs
 
+
 class OrderStatusHistorySerializer(serializers.ModelSerializer):
+    created_by_username = serializers.CharField(
+        source="created_by.username",
+        read_only=True,
+    )
 
     class Meta:
         model = OrderStatusHistory
@@ -158,14 +258,21 @@ class OrderStatusHistorySerializer(serializers.ModelSerializer):
             "new_status",
             "notes",
             "created_by",
+            "created_by_username",
             "created_at",
         ]
         read_only_fields = [
             "created_at",
+            "created_by_username",
         ]
 
 
 class OrderAttachmentSerializer(serializers.ModelSerializer):
+    uploaded_by_username = serializers.CharField(
+        source="uploaded_by.username",
+        read_only=True,
+    )
+    file_url = serializers.SerializerMethodField()
 
     class Meta:
         model = OrderAttachment
@@ -173,18 +280,57 @@ class OrderAttachmentSerializer(serializers.ModelSerializer):
             "id",
             "order",
             "file",
+            "file_url",
             "description",
             "uploaded_by",
+            "uploaded_by_username",
             "uploaded_at",
         ]
         read_only_fields = [
             "uploaded_by",
+            "uploaded_by_username",
             "uploaded_at",
+            "file_url",
         ]
+
+    def get_file_url(self, obj):
+        request = self.context.get("request")
+
+        if not obj.file:
+            return ""
+
+        try:
+            url = obj.file.url
+        except Exception:
+            return ""
+
+        if request:
+            return request.build_absolute_uri(url)
+
+        return url
+
+
+class OrderProductionSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    status = serializers.CharField()
+    origin_type = serializers.CharField()
+    progress_percent = serializers.DecimalField(max_digits=8, decimal_places=2)
+    is_overdue = serializers.BooleanField()
+    quantity_planned = serializers.CharField()
+    quantity_completed = serializers.CharField()
+    quantity_failed = serializers.CharField()
+    order_item = serializers.IntegerField(allow_null=True)
+    product = serializers.IntegerField(allow_null=True)
+    product_name = serializers.CharField(allow_blank=True)
+    bom = serializers.IntegerField(allow_null=True)
+    bom_name = serializers.CharField(allow_blank=True)
+    has_failures = serializers.BooleanField()
+    active_job_name = serializers.CharField(allow_blank=True)
+    active_job_status = serializers.CharField(allow_blank=True)
 
 
 class OrderSerializer(serializers.ModelSerializer):
-
     items = OrderItemSerializer(
         many=True,
         read_only=True,
@@ -205,20 +351,26 @@ class OrderSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
-    client_name = serializers.CharField(
-        source="client.name",
-        read_only=True
-    )
-
+    client_name = serializers.SerializerMethodField()
     quote_number = serializers.CharField(
         source="quote.quote_number",
-        read_only=True
+        read_only=True,
     )
-
     items_count = serializers.SerializerMethodField()
 
-    def get_items_count(self, obj):
-        return obj.items.count()
+    production_queues = serializers.SerializerMethodField()
+    production_count = serializers.SerializerMethodField()
+    production_status = serializers.SerializerMethodField()
+    production_progress = serializers.SerializerMethodField()
+    production_code = serializers.SerializerMethodField()
+    production_has_failures = serializers.SerializerMethodField()
+    production_ready = serializers.SerializerMethodField()
+
+    can_approve = serializers.SerializerMethodField()
+    can_send_to_production = serializers.SerializerMethodField()
+    can_mark_ready = serializers.SerializerMethodField()
+    can_deliver = serializers.SerializerMethodField()
+    can_cancel = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -254,6 +406,18 @@ class OrderSerializer(serializers.ModelSerializer):
             "idempotency_key",
             "is_overdue",
             "progress_percent",
+            "production_queues",
+            "production_count",
+            "production_status",
+            "production_progress",
+            "production_code",
+            "production_has_failures",
+            "production_ready",
+            "can_approve",
+            "can_send_to_production",
+            "can_mark_ready",
+            "can_deliver",
+            "can_cancel",
             "created_at",
             "updated_at",
             "items",
@@ -281,6 +445,174 @@ class OrderSerializer(serializers.ModelSerializer):
             "created_by",
             "is_overdue",
             "progress_percent",
+            "production_queues",
+            "production_count",
+            "production_status",
+            "production_progress",
+            "production_code",
+            "production_has_failures",
+            "production_ready",
+            "can_approve",
+            "can_send_to_production",
+            "can_mark_ready",
+            "can_deliver",
+            "can_cancel",
             "created_at",
             "updated_at",
         ]
+
+    def get_client_name(self, obj):
+        client = obj.client
+
+        if not client:
+            return ""
+
+        business_name = getattr(client, "business_name", "") or ""
+
+        if business_name:
+            return business_name
+
+        first_name = getattr(client, "first_name", "") or ""
+        last_name = getattr(client, "last_name", "") or ""
+        full_name = f"{first_name} {last_name}".strip()
+
+        return full_name or getattr(client, "name", "") or str(client)
+
+    def get_items_count(self, obj):
+        return obj.items.count()
+
+    def _get_production_queues(self, obj):
+        relation = getattr(obj, "production_queues", None)
+
+        if relation:
+            return list(relation.all())
+
+        single_queue = getattr(obj, "production_queue", None)
+
+        if single_queue:
+            return [single_queue]
+
+        return []
+
+    def get_production_queues(self, obj):
+        result = []
+
+        for queue in self._get_production_queues(obj):
+            jobs = list(getattr(queue, "jobs", []).all()) if hasattr(queue, "jobs") else []
+            active_job = next(
+                (
+                    job for job in jobs
+                    if job.status not in ["finished", "cancelled", "failed"]
+                ),
+                None,
+            )
+
+            failures = getattr(queue, "failures", None)
+            has_failures = failures.filter(status="open").exists() if failures else False
+
+            result.append({
+                "id": queue.id,
+                "code": getattr(queue, "code", "") or f"PR-{queue.id:06d}",
+                "status": queue.status,
+                "origin_type": getattr(queue, "origin_type", "order"),
+                "progress_percent": getattr(queue, "progress_percent", 0),
+                "is_overdue": getattr(queue, "is_overdue", False),
+                "quantity_planned": str(getattr(queue, "quantity_planned", "")),
+                "quantity_completed": str(getattr(queue, "quantity_completed", "")),
+                "quantity_failed": str(getattr(queue, "quantity_failed", "")),
+                "order_item": getattr(queue, "order_item_id", None),
+                "product": getattr(queue, "product_id", None),
+                "product_name": getattr(getattr(queue, "product", None), "name", "") or "",
+                "bom": getattr(queue, "bom_id", None),
+                "bom_name": getattr(getattr(queue, "bom", None), "name", "") or "",
+                "has_failures": has_failures,
+                "active_job_name": getattr(active_job, "name", "") if active_job else "",
+                "active_job_status": getattr(active_job, "status", "") if active_job else "",
+            })
+
+        return result
+
+    def get_production_count(self, obj):
+        return len(self._get_production_queues(obj))
+
+    def get_production_status(self, obj):
+        queues = self._get_production_queues(obj)
+
+        if not queues:
+            return "none"
+
+        if any(queue.status == "failed" for queue in queues):
+            return "failed"
+
+        if all(queue.status == "finished" for queue in queues):
+            return "finished"
+
+        if any(queue.status in ["in_progress", "postprocess", "quality_check"] for queue in queues):
+            return "in_progress"
+
+        if any(queue.status == "materials_reserved" for queue in queues):
+            return "materials_reserved"
+
+        if any(queue.status == "planned" for queue in queues):
+            return "planned"
+
+        return queues[0].status
+
+    def get_production_progress(self, obj):
+        queues = self._get_production_queues(obj)
+
+        if not queues:
+            return 0
+
+        total = sum(
+            Decimal(str(getattr(queue, "progress_percent", 0) or 0))
+            for queue in queues
+        )
+
+        return round(total / len(queues), 2)
+
+    def get_production_code(self, obj):
+        queues = self._get_production_queues(obj)
+
+        if not queues:
+            return ""
+
+        return getattr(queues[0], "code", "") or f"PR-{queues[0].id:06d}"
+
+    def get_production_has_failures(self, obj):
+        for queue in self._get_production_queues(obj):
+            failures = getattr(queue, "failures", None)
+
+            if failures and failures.filter(status="open").exists():
+                return True
+
+        return False
+
+    def get_production_ready(self, obj):
+        queues = self._get_production_queues(obj)
+
+        if not queues:
+            return False
+
+        return all(queue.status == "finished" for queue in queues)
+
+    def get_can_approve(self, obj):
+        return obj.status in ["draft", "pending"]
+
+    def get_can_send_to_production(self, obj):
+        if obj.status not in ["approved"]:
+            return False
+
+        return obj.items.filter(active=True, requires_production=True).exists()
+
+    def get_can_mark_ready(self, obj):
+        if obj.status not in ["approved", "in_production"]:
+            return False
+
+        return not obj.production_queues.exclude(status__in=["finished", "cancelled"]).exists()
+
+    def get_can_deliver(self, obj):
+        return obj.status == "ready"
+
+    def get_can_cancel(self, obj):
+        return obj.status not in ["delivered", "cancelled"]

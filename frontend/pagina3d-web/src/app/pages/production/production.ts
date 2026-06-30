@@ -8,7 +8,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Observable } from 'rxjs';
 
 import {
   ProductionService,
@@ -17,6 +17,9 @@ import {
   ProductionReservation,
   ProductionFailure,
   ProductionEvent,
+  ProductionConsumption,
+  QualityCheck,
+  ApiListResponse,
 } from '../../core/services/production';
 
 import {
@@ -97,6 +100,14 @@ interface BottleneckItem {
   tone: ProductionHealth;
 }
 
+interface ProductionStep {
+  key: string;
+  label: string;
+  description: string;
+  date?: string;
+  status: 'done' | 'current' | 'pending' | 'failed';
+}
+
 @Component({
   selector: 'app-production',
   standalone: true,
@@ -111,15 +122,19 @@ export class Production implements OnInit {
   jobs: ProductionJob[] = [];
   queues: ProductionQueue[] = [];
   reservations: ProductionReservation[] = [];
+  consumptions: ProductionConsumption[] = [];
   failures: ProductionFailure[] = [];
+  qualityChecks: QualityCheck[] = [];
   events: ProductionEvent[] = [];
   printers: Printer[] = [];
 
   loading = true;
+  saving = false;
   error = '';
   successMessage = '';
 
   selectedJob: ProductionJob | null = null;
+  detailPanelOpen = false;
 
   searchTerm = '';
   statusFilter: ProductionStatusFilter = 'all';
@@ -152,27 +167,29 @@ export class Production implements OnInit {
       jobs: this.productionService.getJobs(),
       queues: this.productionService.getQueues(),
       reservations: this.productionService.getReservations(),
+      consumptions: this.productionService.getConsumptions(),
       failures: this.productionService.getFailures(),
+      qualityChecks: this.productionService.getQualityChecks(),
       events: this.productionService.getEvents(),
       printers: this.printersService.getPrinters(),
     }).subscribe({
       next: (response) => {
         this.zone.run(() => {
-          this.jobs = this.normalizeList<ProductionJob>(response.jobs);
           this.queues = this.normalizeList<ProductionQueue>(response.queues);
           this.reservations = this.normalizeList<ProductionReservation>(response.reservations);
+          this.consumptions = this.normalizeList<ProductionConsumption>(response.consumptions);
           this.failures = this.normalizeList<ProductionFailure>(response.failures);
+          this.qualityChecks = this.normalizeList<QualityCheck>(response.qualityChecks);
           this.events = this.normalizeList<ProductionEvent>(response.events);
-          this.printers = this.normalizeList<Printer>(response.printers);
+          this.printers = this.normalizeList<Printer>(response.printers as any);
 
-          if (this.selectedJob) {
-            this.selectedJob =
-              this.jobs.find((job: ProductionJob) => job.id === this.selectedJob?.id) ||
-              this.jobs[0] ||
-              null;
-          } else {
-            this.selectedJob = this.jobs[0] || null;
-          }
+          const rawJobs = this.normalizeList<ProductionJob>(response.jobs);
+          this.jobs = this.buildJobs(rawJobs, this.queues);
+
+          this.selectedJob =
+            this.selectedJob
+              ? this.jobs.find((job: ProductionJob) => job.id === this.selectedJob?.id) || this.jobs[0] || null
+              : this.jobs[0] || null;
 
           this.loading = false;
           this.cdr.detectChanges();
@@ -193,7 +210,7 @@ export class Production implements OnInit {
     this.loadProduction();
   }
 
-  private normalizeList<T>(value: T[] | { results?: T[] } | null | undefined): T[] {
+  private normalizeList<T>(value: ApiListResponse<T> | T[] | { results?: T[] } | null | undefined): T[] {
     if (Array.isArray(value)) {
       return value;
     }
@@ -203,6 +220,82 @@ export class Production implements OnInit {
     }
 
     return [];
+  }
+
+  private buildJobs(rawJobs: ProductionJob[], queues: ProductionQueue[]): ProductionJob[] {
+    const jobsById = new Map<number, ProductionJob>();
+
+    for (const job of rawJobs) {
+      jobsById.set(job.id, this.enrichJob(job, this.findQueueForJob(job, queues)));
+    }
+
+    for (const queue of queues) {
+      const queueJobs = Array.isArray(queue.jobs) ? queue.jobs : [];
+
+      for (const job of queueJobs) {
+        if (!jobsById.has(job.id)) {
+          jobsById.set(job.id, this.enrichJob(job, queue));
+        } else {
+          jobsById.set(job.id, this.enrichJob(jobsById.get(job.id) as ProductionJob, queue));
+        }
+      }
+    }
+
+    return Array
+      .from(jobsById.values())
+      .sort((a: ProductionJob, b: ProductionJob) => {
+        const priorityOrder: Record<string, number> = {
+          urgent: 0,
+          high: 1,
+          normal: 2,
+          low: 3,
+        };
+
+        const pa = priorityOrder[this.getJobPriority(a)] ?? 9;
+        const pb = priorityOrder[this.getJobPriority(b)] ?? 9;
+
+        if (pa !== pb) {
+          return pa - pb;
+        }
+
+        return String(a.scheduled_start_at || a.created_at || '').localeCompare(
+          String(b.scheduled_start_at || b.created_at || ''),
+        );
+      });
+  }
+
+  private enrichJob(job: ProductionJob, queue: ProductionQueue | null): ProductionJob {
+    if (!queue) {
+      return job;
+    }
+
+    return {
+      ...job,
+      _queue: queue,
+      _queue_code: queue.code,
+      _order_number: queue.order_number,
+      _client_name: queue.client_name,
+      _product_name: queue.product_name,
+      _product_sku: queue.product_sku,
+      _bom_name: queue.bom_name,
+      _origin_type: queue.origin_type,
+      material_reservations: job.material_reservations?.length
+        ? job.material_reservations
+        : this.reservations.filter((reservation: ProductionReservation) => reservation.job === job.id),
+      failures: job.failures?.length
+        ? job.failures
+        : this.failures.filter((failure: ProductionFailure) => failure.job === job.id),
+      events: job.events?.length
+        ? job.events
+        : this.events.filter((event: ProductionEvent) => event.job === job.id),
+      consumptions: job.consumptions?.length
+        ? job.consumptions
+        : this.consumptions.filter((consumption: ProductionConsumption) => consumption.job === job.id),
+    };
+  }
+
+  private findQueueForJob(job: ProductionJob, queues: ProductionQueue[] = this.queues): ProductionQueue | null {
+    return queues.find((queue: ProductionQueue) => queue.id === job.queue) || null;
   }
 
   /* =========================
@@ -234,10 +327,13 @@ export class Production implements OnInit {
 
     return this.jobs.filter((job: ProductionJob) => {
       const searchable = [
+        this.getProductionCode(job),
         this.getJobName(job),
         this.getJobDescription(job),
         this.getJobClientName(job),
         this.getJobOrderNumber(job),
+        this.getJobProductName(job),
+        this.getJobBomName(job),
         this.getJobPrinterName(job),
         this.getJobMaterialSummary(job),
         this.getStatusLabel(job.status),
@@ -256,7 +352,7 @@ export class Production implements OnInit {
 
       const matchesType =
         this.typeFilter === 'all' ||
-        this.getJobType(job) === this.typeFilter;
+        this.getNormalizedJobType(job) === this.typeFilter;
 
       const matchesPrinter =
         this.printerFilter === 'all' ||
@@ -286,19 +382,22 @@ export class Production implements OnInit {
     }
 
     if (this.statusFilter === 'printing') {
-      return ['printing', 'in_progress', 'in_production'].includes(job.status);
+      return this.isPrintingJob(job);
     }
 
     if (this.statusFilter === 'postprocessing') {
-      return job.status === 'postprocessing';
+      return this.getNormalizedJobType(job) === 'postprocess' &&
+        !['finished', 'cancelled', 'failed'].includes(job.status);
     }
 
     if (this.statusFilter === 'ready') {
-      return ['ready', 'finished'].includes(job.status);
+      return job.status === 'finished';
     }
 
     if (this.statusFilter === 'without_printer') {
-      return !job.printer && !['finished', 'ready', 'cancelled'].includes(job.status);
+      return this.getNormalizedJobType(job) === 'print' &&
+        !job.printer &&
+        !['finished', 'cancelled', 'failed'].includes(job.status);
     }
 
     return job.status === this.statusFilter;
@@ -318,6 +417,269 @@ export class Production implements OnInit {
 
   selectJob(job: ProductionJob): void {
     this.selectedJob = job;
+    this.detailPanelOpen = true;
+  }
+
+  openDetailPanel(job?: ProductionJob): void {
+    if (job) {
+      this.selectedJob = job;
+    }
+
+    if (!this.selectedJob) {
+      return;
+    }
+
+    this.detailPanelOpen = true;
+  }
+
+  closeDetailPanel(): void {
+    this.detailPanelOpen = false;
+  }
+
+  /* =========================
+     QUICK ACTIONS
+  ========================= */
+
+  startSelectedJob(): void {
+    if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    this.saving = true;
+
+    this.productionService.startJob(this.selectedJob.id).subscribe({
+      next: () => {
+        this.successMessage = 'Trabajo iniciado.';
+        this.saving = false;
+        this.loadProduction();
+      },
+      error: () => {
+        this.error = 'No se pudo iniciar el trabajo.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  pauseSelectedJob(): void {
+    if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    this.saving = true;
+
+    this.productionService.pauseJob(this.selectedJob.id).subscribe({
+      next: () => {
+        this.successMessage = 'Trabajo pausado.';
+        this.saving = false;
+        this.loadProduction();
+      },
+      error: () => {
+        this.error = 'No se pudo pausar el trabajo.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  finishSelectedJob(): void {
+    if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    this.saving = true;
+
+    this.productionService.finishJob(this.selectedJob.id, {
+      actual_work_minutes: this.toNumber(this.selectedJob.actual_work_minutes),
+    }).subscribe({
+      next: () => {
+        this.successMessage = 'Trabajo finalizado.';
+        this.saving = false;
+        this.loadProduction();
+      },
+      error: () => {
+        this.error = 'No se pudo finalizar el trabajo.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  canCloseSelectedProduction(job: ProductionJob | null = this.selectedJob): boolean {
+    if (!job) {
+      return false;
+    }
+
+    const queue = this.getSelectedQueue(job);
+
+    if (!queue?.id) {
+      return false;
+    }
+
+    if (['finished', 'cancelled'].includes(queue.status)) {
+      return false;
+    }
+
+    return !['cancelled', 'failed'].includes(job.status);
+  }
+
+  getSelectedQueueAction(queue: ProductionQueue | null): { action: string; label: string; enabled: boolean } {
+    if (!queue) {
+      return { action: '', label: 'Sin acción', enabled: false };
+    }
+
+    const nextAction = (queue as any).next_action || null;
+    const nextLabel = (queue as any).next_action_label || '';
+
+    const fallbackMap: Record<string, { action: string; label: string }> = {
+      pending: { action: 'mark-planned', label: 'Aprobar planificación' },
+      planned: { action: 'confirm-materials', label: 'Confirmar materiales' },
+      materials_reserved: { action: 'start', label: 'Iniciar producción' },
+      in_progress: { action: 'finish-print', label: 'Finalizar impresión' },
+      postprocess: { action: 'send-to-quality', label: 'Enviar a calidad' },
+      quality_check: { action: 'approve-quality', label: 'Aprobar calidad' },
+      partially_finished: { action: 'approve-quality', label: 'Aprobar calidad' },
+    };
+
+    const fallback = fallbackMap[queue.status] || null;
+
+    if (nextAction && nextLabel) {
+      return { action: nextAction, label: nextLabel, enabled: true };
+    }
+
+    if (fallback) {
+      return { action: fallback.action, label: fallback.label, enabled: true };
+    }
+
+    return { action: 'close', label: 'Cerrar producción', enabled: !!(queue as any).quality_approved };
+  }
+
+  runQueueAction(queue: ProductionQueue | null, action: string, forceClose = false): void {
+    if (!queue || this.saving) {
+      return;
+    }
+
+    this.saving = true;
+    this.error = '';
+    this.successMessage = '';
+
+    let request$: Observable<unknown>;
+
+    if (action === 'mark-planned') {
+      request$ = this.productionService.markQueuePlanned(queue.id);
+    } else if (action === 'confirm-materials') {
+      request$ = this.productionService.confirmQueueMaterials(queue.id);
+    } else if (action === 'start') {
+      request$ = this.productionService.startQueue(queue.id);
+    } else if (action === 'finish-print') {
+      request$ = this.productionService.finishQueuePrint(queue.id);
+    } else if (action === 'send-to-quality') {
+      request$ = this.productionService.sendQueueToQuality(queue.id);
+    } else if (action === 'approve-quality') {
+      request$ = this.productionService.approveQueueQuality(queue.id);
+    } else {
+      request$ = this.productionService.closeQueue(queue.id, {
+        quantity_completed: this.toNumber(queue.quantity_planned || 1),
+        quantity_failed: 0,
+        force_close: forceClose,
+      });
+    }
+
+    request$.subscribe({
+      next: () => {
+        this.zone.run(() => {
+          this.successMessage = 'Acción de producción actualizada.';
+          this.saving = false;
+          this.loadProduction();
+        });
+      },
+      error: (error: any) => {
+        this.zone.run(() => {
+          const detail = error?.error?.detail || 'No se pudo actualizar la producción.';
+          this.error = detail;
+          this.saving = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
+  }
+
+  closeSelectedProduction(forceClose = false): void {
+    if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    if (!queue?.id) {
+      this.error = 'No se encontró la producción asociada al trabajo seleccionado.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (!this.canCloseSelectedProduction(this.selectedJob)) {
+      this.error = 'Esta producción ya está cerrada o no se puede cerrar desde este estado.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const actionInfo = this.getSelectedQueueAction(queue);
+    const canClose = (queue as any).quality_approved === true;
+
+    if (actionInfo.action !== 'close' && !forceClose) {
+      this.runQueueAction(queue, actionInfo.action, false);
+      return;
+    }
+
+    if (!canClose && !forceClose) {
+      this.error = 'La calidad aprobada es obligatoria antes de cerrar la producción.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const quantityPlanned = this.toNumber(queue.quantity_planned || this.selectedJob.quantity || 1);
+    const quantityCompleted = quantityPlanned > 0 ? quantityPlanned : 1;
+
+    const message = forceClose
+      ? '¿Forzar el cierre de esta producción? Usalo solo si querés cerrar aunque existan reservas abiertas.'
+      : '¿Cerrar esta producción y dejar el pedido listo para entrega?';
+
+    if (!confirm(message)) {
+      return;
+    }
+
+    this.saving = true;
+    this.error = '';
+    this.successMessage = '';
+
+    this.productionService.closeQueue(queue.id, {
+      quantity_completed: quantityCompleted,
+      quantity_failed: 0,
+      force_close: forceClose,
+    }).subscribe({
+      next: () => {
+        this.zone.run(() => {
+          this.successMessage = forceClose
+            ? 'Producción cerrada de forma forzada. Revisá materiales si quedaron pendientes.'
+            : 'Producción cerrada. El pedido quedó listo si no tiene más producción pendiente.';
+
+          this.saving = false;
+          this.loadProduction();
+        });
+      },
+      error: (error: any) => {
+        this.zone.run(() => {
+          const detail =
+            error?.error?.detail ||
+            error?.error?.message ||
+            'No se pudo cerrar la producción.';
+
+          this.error = detail;
+          this.saving = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
   }
 
   /* =========================
@@ -339,16 +701,16 @@ export class Production implements OnInit {
         tone: this.getQueuedCount() > 0 ? 'warning' : 'neutral',
       },
       {
-        label: 'Listos',
+        label: 'Terminados',
         value: String(this.getReadyTodayCount()),
-        helper: 'Finalizados o listos para entregar',
+        helper: 'Finalizados o listos para cerrar',
         tone: 'success',
       },
       {
         label: 'Fallas',
-        value: String(this.failures.length),
+        value: String(this.getOpenFailuresCount()),
         helper: `Pérdida estimada ${this.money(this.getFailureLossTotal())}`,
-        tone: this.failures.length > 0 ? 'danger' : 'success',
+        tone: this.getOpenFailuresCount() > 0 ? 'danger' : 'success',
       },
       {
         label: 'Capacidad usada',
@@ -388,7 +750,7 @@ export class Production implements OnInit {
       },
       {
         key: 'ready',
-        label: 'Listos',
+        label: 'Terminados',
         count: this.getReadyTodayCount(),
       },
       {
@@ -413,19 +775,19 @@ export class Production implements OnInit {
   }
 
   getPrintingCount(): number {
-    return this.jobs.filter(
-      (job: ProductionJob) =>
-        ['in_progress', 'printing', 'in_production'].includes(job.status),
-    ).length;
+    return this.jobs.filter((job: ProductionJob) => this.isPrintingJob(job)).length;
   }
 
   getPostprocessingCount(): number {
-    return this.jobs.filter((job: ProductionJob) => job.status === 'postprocessing').length;
+    return this.jobs.filter((job: ProductionJob) => {
+      return this.getNormalizedJobType(job) === 'postprocess' &&
+        !['finished', 'cancelled', 'failed'].includes(job.status);
+    }).length;
   }
 
   getReadyTodayCount(): number {
     return this.jobs.filter(
-      (job: ProductionJob) => ['finished', 'ready'].includes(job.status),
+      (job: ProductionJob) => job.status === 'finished',
     ).length;
   }
 
@@ -449,9 +811,17 @@ export class Production implements OnInit {
     return this.jobs.filter((job: ProductionJob) => job.status === 'cancelled').length;
   }
 
+  getOpenFailuresCount(): number {
+    return this.failures.filter((failure: ProductionFailure) => {
+      return (failure.status || 'open') === 'open';
+    }).length;
+  }
+
   getJobsWithoutPrinterCount(): number {
     return this.jobs.filter((job: ProductionJob) => {
-      return !job.printer && !['finished', 'ready', 'cancelled'].includes(job.status);
+      return this.getNormalizedJobType(job) === 'print' &&
+        !job.printer &&
+        !['finished', 'cancelled', 'failed'].includes(job.status);
     }).length;
   }
 
@@ -460,9 +830,10 @@ export class Production implements OnInit {
       'in_progress',
       'printing',
       'in_production',
-      'postprocessing',
       'paused',
       'blocked',
+      'waiting_material',
+      'waiting_approval',
     ].includes(job.status);
   }
 
@@ -471,9 +842,15 @@ export class Production implements OnInit {
       'pending',
       'scheduled',
       'assigned',
+      'ready',
       'approved',
       'queued',
     ].includes(job.status);
+  }
+
+  private isPrintingJob(job: ProductionJob): boolean {
+    return ['in_progress', 'printing', 'in_production'].includes(job.status) &&
+      this.getNormalizedJobType(job) === 'print';
   }
 
   /* =========================
@@ -496,7 +873,7 @@ export class Production implements OnInit {
 
   getCommittedMinutes(): number {
     return this.jobs
-      .filter((job: ProductionJob) => !['finished', 'ready', 'cancelled'].includes(job.status))
+      .filter((job: ProductionJob) => !['finished', 'cancelled', 'failed'].includes(job.status))
       .reduce(
         (sum: number, job: ProductionJob) => sum + this.toNumber(job.estimated_minutes),
         0,
@@ -528,35 +905,124 @@ export class Production implements OnInit {
      JOB DISPLAY
   ========================= */
 
+  getProductionCode(job: ProductionJob): string {
+    return job._queue_code || this.findQueueForJob(job)?.code || `PR-${job.queue}`;
+  }
+
   getJobName(job: ProductionJob): string {
-    return this.pickString(job, ['name', 'title', 'order_number']) || `Trabajo #${job.id}`;
+    const code = this.getProductionCode(job);
+    const name = this.pickString(job, ['name', 'title']);
+
+    return name ? `${code} · ${name}` : `${code} · Trabajo #${job.id}`;
   }
 
   getJobDescription(job: ProductionJob): string {
-    return this.pickString(job, ['description', 'notes', 'item_name', 'file_name']) || 'Sin descripción';
+    return (
+      this.pickString(job, ['description', 'notes', 'item_name', 'file_name']) ||
+      this.getJobProductName(job) ||
+      this.getJobBomName(job) ||
+      'Sin descripción'
+    );
   }
 
   getJobClientName(job: ProductionJob): string {
-    return this.pickString(job, ['client_name', 'customer_name']) || 'Cliente no informado';
+    return (
+      job._client_name ||
+      this.findQueueForJob(job)?.client_name ||
+      this.pickString(job, ['client_name', 'customer_name']) ||
+      this.getOriginLabel(job._origin_type || this.findQueueForJob(job)?.origin_type || '')
+    );
   }
 
   getJobOrderNumber(job: ProductionJob): string {
-    return this.pickString(job, ['order_number', 'order_code', 'order']) || '-';
+    return (
+      job._order_number ||
+      this.findQueueForJob(job)?.order_number ||
+      this.pickString(job, ['order_number', 'order_code']) ||
+      '-'
+    );
+  }
+
+  getJobProductName(job: ProductionJob): string {
+    return (
+      job._product_name ||
+      this.findQueueForJob(job)?.product_name ||
+      this.pickString(job, ['product_name']) ||
+      ''
+    );
+  }
+
+  getJobBomName(job: ProductionJob): string {
+    return (
+      job._bom_name ||
+      this.findQueueForJob(job)?.bom_name ||
+      this.pickString(job, ['bom_name']) ||
+      ''
+    );
   }
 
   getJobType(job: ProductionJob): string {
     return this.pickString(job, ['job_type', 'type']) || 'print';
   }
 
+  getNormalizedJobType(job: ProductionJob): ProductionTypeFilter {
+    const type = this.getJobType(job);
+
+    const mapping: Record<string, ProductionTypeFilter> = {
+      print: 'print',
+      design: 'other',
+      slicing: 'other',
+      post_process: 'postprocess',
+      postprocess: 'postprocess',
+      postprocessing: 'postprocess',
+      sanding: 'postprocess',
+      painting: 'paint',
+      paint: 'paint',
+      assembly: 'assembly',
+      quality_control: 'quality',
+      quality: 'quality',
+      service: 'other',
+      other: 'other',
+    };
+
+    return mapping[type] || 'other';
+  }
+
   getJobOrigin(job: ProductionJob): string {
-    return this.pickString(job, ['job_origin', 'origin']) || '-';
+    const origin = this.pickString(job, ['job_origin', 'origin']);
+
+    const labels: Record<string, string> = {
+      order_item: 'Ítem de pedido',
+      bom: 'BOM / Receta',
+      manual: 'Manual',
+      reprint: 'Reimpresión',
+      rework: 'Retrabajo',
+    };
+
+    return labels[origin] || origin || '-';
+  }
+
+  getOriginLabel(origin: string): string {
+    const labels: Record<string, string> = {
+      order: 'Pedido',
+      stock: 'Para stock',
+      manual: 'Manual',
+      internal: 'Interna',
+      reprint: 'Reimpresión',
+    };
+
+    return labels[origin] || 'Sin cliente';
   }
 
   getJobPriority(job: ProductionJob): string {
-    return this.pickString(job, ['priority']) || 'normal';
+    return this.pickString(job, ['priority']) || this.findQueueForJob(job)?.priority || 'normal';
   }
 
   getJobPrinterName(job: ProductionJob): string {
+    if ((job as any).printer_name) {
+      return String((job as any).printer_name);
+    }
+
     if (!job.printer) {
       return 'Sin asignar';
     }
@@ -572,10 +1038,18 @@ export class Production implements OnInit {
 
   getJobMaterialSummary(job: ProductionJob): string {
     const reservations = this.getJobReservations(job);
-    const estimated = this.toNumber((job as any).estimated_material_quantity);
+    const estimated = this.toNumber(job.estimated_material_quantity);
 
     if (reservations.length > 0) {
-      return `${reservations.length} reserva/s · ${this.number(estimated)} g estimados`;
+      const first = reservations[0];
+      const totalReserved = reservations.reduce((sum: number, reservation: ProductionReservation) => {
+        return sum + this.toNumber(reservation.reserved_quantity);
+      }, 0);
+
+      const unit = first.inventory_unit || 'g';
+      const name = first.inventory_name || `${reservations.length} reserva/s`;
+
+      return `${name} · ${this.number(totalReserved)} ${unit}`;
     }
 
     if (estimated > 0) {
@@ -585,18 +1059,18 @@ export class Production implements OnInit {
     return 'Sin reserva';
   }
 
-  getJobReservations(job: ProductionJob): any[] {
-    const reservations = (job as any).material_reservations;
+  getJobReservations(job: ProductionJob): ProductionReservation[] {
+    const reservations = job.material_reservations;
 
-    if (Array.isArray(reservations)) {
+    if (Array.isArray(reservations) && reservations.length > 0) {
       return reservations;
     }
 
-    return [];
+    return this.reservations.filter((reservation: ProductionReservation) => reservation.job === job.id);
   }
 
   getJobProgress(job: ProductionJob): number {
-    if (['finished', 'ready'].includes(job.status)) {
+    if (job.status === 'finished') {
       return 100;
     }
 
@@ -621,16 +1095,17 @@ export class Production implements OnInit {
       pending: 0,
       scheduled: 5,
       assigned: 10,
+      ready: 12,
       approved: 12,
       queued: 18,
+      waiting_material: 20,
+      waiting_approval: 20,
       in_progress: 60,
       printing: 60,
       in_production: 60,
-      postprocessing: 78,
       paused: 45,
       blocked: 35,
       finished: 100,
-      ready: 100,
       cancelled: 0,
       failed: 0,
     };
@@ -643,9 +1118,7 @@ export class Production implements OnInit {
   }
 
   getRemainingTime(job: ProductionJob): string {
-    const estimated = this.toNumber(job.estimated_minutes);
-    const worked = this.toNumber(job.actual_work_minutes);
-    const remaining = Math.max(0, estimated - worked);
+    const remaining = this.getRemainingMinutes(job);
 
     if (remaining === 0) {
       return '-';
@@ -691,15 +1164,15 @@ export class Production implements OnInit {
       return 'warning';
     }
 
-    if (['finished', 'ready'].includes(job.status)) {
+    if (job.status === 'finished') {
       return 'success';
     }
 
-    if (['printing', 'in_progress', 'in_production'].includes(job.status)) {
+    if (this.isPrintingJob(job)) {
       return 'blue';
     }
 
-    if (job.status === 'postprocessing') {
+    if (this.getNormalizedJobType(job) === 'postprocess') {
       return 'purple';
     }
 
@@ -711,11 +1184,11 @@ export class Production implements OnInit {
       return 'Resolver bloqueo antes de continuar.';
     }
 
-    if (!job.printer && !['finished', 'ready', 'cancelled'].includes(job.status)) {
+    if (this.getNormalizedJobType(job) === 'print' && !job.printer && !['finished', 'cancelled', 'failed'].includes(job.status)) {
       return 'Asignar impresora.';
     }
 
-    if (this.getJobReservations(job).length === 0 && this.toNumber((job as any).estimated_material_quantity) > 0) {
+    if (this.getJobReservations(job).length === 0 && this.toNumber(job.estimated_material_quantity) > 0) {
       return 'Revisar reserva de material.';
     }
 
@@ -724,19 +1197,19 @@ export class Production implements OnInit {
     }
 
     if (this.isQueuedJob(job)) {
-      return 'Listo para entrar a impresión.';
+      return 'Listo para entrar a producción.';
     }
 
-    if (['printing', 'in_progress', 'in_production'].includes(job.status)) {
+    if (this.isPrintingJob(job)) {
       return 'Controlar avance y calidad.';
     }
 
-    if (job.status === 'postprocessing') {
+    if (this.getNormalizedJobType(job) === 'postprocess') {
       return 'Completar terminación y control.';
     }
 
-    if (['ready', 'finished'].includes(job.status)) {
-      return 'Avisar o entregar al cliente.';
+    if (job.status === 'finished') {
+      return 'Cerrar producción, mandar a stock o entregar.';
     }
 
     return 'Sin acción urgente.';
@@ -744,19 +1217,27 @@ export class Production implements OnInit {
 
   getStatusLabel(status: string): string {
     const labels: Record<string, string> = {
+      draft: 'Borrador',
       pending: 'Pendiente',
+      planned: 'Planificada',
+      materials_reserved: 'Material reservado',
       scheduled: 'Programado',
       assigned: 'Asignado',
+      ready: 'Listo para iniciar',
       approved: 'En cola',
       queued: 'En cola',
+      waiting_material: 'Esperando material',
+      waiting_approval: 'Esperando aprobación',
       in_progress: 'En progreso',
       printing: 'Imprimiendo',
-      in_production: 'Imprimiendo',
-      postprocessing: 'Postproceso',
+      in_production: 'En producción',
+      on_hold: 'En espera',
+      postprocess: 'Postproceso',
+      quality_check: 'Control de calidad',
+      partially_finished: 'Parcial',
       paused: 'Pausado',
       blocked: 'Bloqueado',
       finished: 'Finalizado',
-      ready: 'Listo',
       failed: 'Fallido',
       cancelled: 'Cancelado',
     };
@@ -767,10 +1248,18 @@ export class Production implements OnInit {
   getJobTypeLabel(type: string): string {
     const labels: Record<string, string> = {
       print: 'Impresión',
+      design: 'Diseño',
+      slicing: 'Laminado',
+      post_process: 'Postproceso',
       postprocess: 'Postproceso',
+      sanding: 'Lijado',
+      painting: 'Pintura',
       paint: 'Pintura',
       assembly: 'Armado',
+      quality_control: 'Control',
       quality: 'Control',
+      packaging: 'Embalaje',
+      service: 'Servicio',
       other: 'Otro',
     };
 
@@ -833,7 +1322,7 @@ export class Production implements OnInit {
     return this.printers.map((printer: Printer) => {
       const activeJobs = this.jobs.filter((job: ProductionJob) => {
         return job.printer === printer.id &&
-          ['printing', 'in_progress', 'in_production', 'postprocessing'].includes(job.status);
+          ['printing', 'in_progress', 'in_production'].includes(job.status);
       }).length;
 
       const queuedJobs = this.jobs.filter((job: ProductionJob) => {
@@ -893,14 +1382,14 @@ export class Production implements OnInit {
         return ['active', 'partially_consumed'].includes(status);
       })
       .reduce((sum: number, reservation: ProductionReservation) => {
-        return sum + this.toNumber((reservation as any).reserved_quantity);
+        return sum + this.toNumber(reservation.reserved_quantity);
       }, 0);
   }
 
   getMaterialConsumedTotal(): number {
     return this.reservations.reduce(
       (sum: number, reservation: ProductionReservation) => {
-        return sum + this.toNumber((reservation as any).consumed_quantity);
+        return sum + this.toNumber(reservation.consumed_quantity);
       },
       0,
     );
@@ -916,7 +1405,7 @@ export class Production implements OnInit {
 
   getFailureLossTotal(): number {
     return this.failures.reduce((sum: number, failure: ProductionFailure) => {
-      return sum + this.toNumber((failure as any).total_loss_cost);
+      return sum + this.toNumber(failure.total_loss_cost);
     }, 0);
   }
 
@@ -940,10 +1429,10 @@ export class Production implements OnInit {
       });
     }
 
-    if (this.failures.length > 0) {
+    if (this.getOpenFailuresCount() > 0) {
       alerts.push({
-        title: 'Fallas registradas',
-        description: `${this.failures.length} fallas · pérdida estimada ${this.money(this.getFailureLossTotal())}.`,
+        title: 'Fallas abiertas',
+        description: `${this.getOpenFailuresCount()} fallas · pérdida estimada ${this.money(this.getFailureLossTotal())}.`,
         tone: 'danger',
         target: 'failures',
       });
@@ -952,9 +1441,18 @@ export class Production implements OnInit {
     if (this.getJobsWithoutPrinterCount() > 0) {
       alerts.push({
         title: 'Falta asignar impresora',
-        description: `${this.getJobsWithoutPrinterCount()} trabajos todavía no tienen máquina.`,
+        description: `${this.getJobsWithoutPrinterCount()} trabajos de impresión todavía no tienen máquina.`,
         tone: 'warning',
         target: 'without_printer',
+      });
+    }
+
+    if (this.getActiveReservationsCount() > 0) {
+      alerts.push({
+        title: 'Material reservado',
+        description: `${this.getActiveReservationsCount()} reservas activas por cerrar.`,
+        tone: 'blue',
+        target: 'reservations',
       });
     }
 
@@ -1000,10 +1498,10 @@ export class Production implements OnInit {
         tone: this.getPausedCount() > 0 ? 'warning' : 'success',
       },
       {
-        label: 'En cola',
-        value: this.getQueuedCount(),
-        helper: 'Esperando turno',
-        tone: this.getQueuedCount() > 0 ? 'purple' : 'neutral',
+        label: 'Reservas activas',
+        value: this.getActiveReservationsCount(),
+        helper: 'Material comprometido',
+        tone: this.getActiveReservationsCount() > 0 ? 'purple' : 'neutral',
       },
     ];
   }
@@ -1018,6 +1516,11 @@ export class Production implements OnInit {
       this.setStatusFilter('without_printer');
       return;
     }
+
+    if (alert.target === 'failures') {
+      this.setStatusFilter('failed');
+      return;
+    }
   }
 
   /* =========================
@@ -1027,7 +1530,7 @@ export class Production implements OnInit {
   getUpcomingFinishes(): ProductionJob[] {
     return this.jobs
       .filter((job: ProductionJob) => {
-        return !['finished', 'ready', 'cancelled', 'failed'].includes(job.status);
+        return !['finished', 'cancelled', 'failed'].includes(job.status);
       })
       .sort((a: ProductionJob, b: ProductionJob) => {
         return this.getRemainingMinutes(a) - this.getRemainingMinutes(b);
@@ -1047,6 +1550,10 @@ export class Production implements OnInit {
   ========================= */
 
   isQueueOverdue(queue: ProductionQueue): boolean {
+    if (queue.is_overdue !== undefined) {
+      return !!queue.is_overdue;
+    }
+
     const promisedDate = this.pickString(queue, ['promised_date']);
 
     if (!promisedDate) {
@@ -1074,9 +1581,12 @@ export class Production implements OnInit {
 
   exportProduction(): void {
     const headers = [
+      'Producción',
       'Trabajo',
       'Cliente',
       'Pedido',
+      'Producto',
+      'BOM',
       'Tipo',
       'Estado',
       'Prioridad',
@@ -1089,9 +1599,12 @@ export class Production implements OnInit {
     ];
 
     const rows = this.filteredJobs.map((job: ProductionJob) => [
+      this.getProductionCode(job),
       this.getJobName(job),
       this.getJobClientName(job),
       this.getJobOrderNumber(job),
+      this.getJobProductName(job),
+      this.getJobBomName(job),
       this.getJobTypeLabel(this.getJobType(job)),
       this.getStatusLabel(job.status),
       this.getPriorityLabel(this.getJobPriority(job)),
@@ -1214,6 +1727,322 @@ export class Production implements OnInit {
     }
 
     return '';
+  }
+
+  
+
+
+  /* =========================
+     DETAIL DRAWER / PROCESS
+  ========================= */
+
+  getSelectedQueue(job: ProductionJob | null): ProductionQueue | null {
+    if (!job) {
+      return null;
+    }
+
+    return job._queue || this.findQueueForJob(job);
+  }
+
+  getJobQuantityLabel(job: ProductionJob): string {
+    const queue = this.getSelectedQueue(job);
+    const quantity = queue?.quantity_planned || job.quantity || '1';
+
+    return `${this.number(quantity)} u.`;
+  }
+
+  getJobImages(job: ProductionJob | null): string[] {
+    if (!job) {
+      return [];
+    }
+
+    const queue = this.getSelectedQueue(job) as any;
+    const jobAny = job as any;
+    const urls: string[] = [];
+
+    const pushIfImage = (value: unknown): void => {
+      if (!value) {
+        return;
+      }
+
+      const text = String(value).trim();
+
+      if (!text) {
+        return;
+      }
+
+      if (this.looksLikeImageUrl(text)) {
+        urls.push(text);
+      }
+    };
+
+    const collectFromObject = (source: any): void => {
+      if (!source || typeof source !== 'object') {
+        return;
+      }
+
+      [
+        'image',
+        'image_url',
+        'imageUrl',
+        'main_image',
+        'main_image_url',
+        'mainImage',
+        'mainImageUrl',
+        'thumbnail',
+        'thumbnail_url',
+        'preview',
+        'preview_url',
+        'photo',
+        'photo_url',
+        'render_url',
+        'file_url',
+      ].forEach((key) => pushIfImage(source[key]));
+
+      [
+        'images',
+        'gallery',
+        'photos',
+        'product_images',
+      ].forEach((key) => {
+        const value = source[key];
+
+        if (Array.isArray(value)) {
+          value.forEach((item) => {
+            if (typeof item === 'string') {
+              pushIfImage(item);
+            } else if (item && typeof item === 'object') {
+              pushIfImage(item.url);
+              pushIfImage(item.image);
+              pushIfImage(item.image_url);
+              pushIfImage(item.thumbnail);
+            }
+          });
+        }
+      });
+    };
+
+    collectFromObject(jobAny);
+    collectFromObject(queue);
+    collectFromObject(jobAny.file);
+    collectFromObject(jobAny.product);
+    collectFromObject(queue?.product_detail);
+    collectFromObject(queue?.product);
+
+    return Array.from(new Set(urls));
+  }
+
+  private looksLikeImageUrl(value: string): boolean {
+    const lower = value.toLowerCase();
+
+    return (
+      lower.startsWith('http://') ||
+      lower.startsWith('https://') ||
+      lower.startsWith('/media/') ||
+      lower.startsWith('/uploads/') ||
+      lower.startsWith('data:image/') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.webp') ||
+      lower.endsWith('.gif')
+    );
+  }
+
+  getProcessSteps(job: ProductionJob): ProductionStep[] {
+    const queue = this.getSelectedQueue(job);
+    const queueJobs = this.jobs.filter((item: ProductionJob) => item.queue === job.queue);
+
+    const postprocessJob = queueJobs.find((item: ProductionJob) => {
+      return this.getNormalizedJobType(item) === 'postprocess';
+    }) || null;
+
+    const qualityCheck = this.qualityChecks.find((item: QualityCheck) => {
+      return item.queue === queue?.id && (!item.job || item.job === job.id);
+    }) || null;
+
+    const reservations = this.getJobReservations(job);
+    const firstReservation = reservations[0] || null;
+
+    const timelineIndex = this.getTimelineIndex(
+      queue,
+      job,
+      postprocessJob,
+      qualityCheck,
+      reservations.length > 0,
+    );
+
+    const failedIndex =
+      job.status === 'failed'
+        ? 3
+        : qualityCheck?.result === 'rejected'
+          ? 5
+          : null;
+
+    const orderLabel = this.getJobOrderNumber(job) !== '-'
+      ? `Pedido ${this.getJobOrderNumber(job)} · ${this.getJobClientName(job)}`
+      : `${this.getOriginLabel(queue?.origin_type || job._origin_type || '')} · ${this.getJobClientName(job)}`;
+
+    const bomLabel = this.getJobBomName(job)
+      ? `BOM: ${this.getJobBomName(job)} · ${this.getJobQuantityLabel(job)}`
+      : `Trabajo ${this.getJobQuantityLabel(job)} · ${this.getJobOrigin(job)}`;
+
+    const materialLabel = reservations.length > 0
+      ? this.getJobMaterialSummary(job)
+      : 'Sin reserva de material todavía';
+
+    const productionLabel = `${this.getJobPrinterName(job)} · ${this.getEstimatedTime(job)} estimado`;
+
+    const postprocessLabel = postprocessJob
+      ? `${this.getStatusLabel(postprocessJob.status)} · ${this.getJobTypeLabel(this.getJobType(postprocessJob))}`
+      : 'Sin postproceso definido';
+
+    const qualityLabel = qualityCheck
+      ? `${qualityCheck.result === 'approved' ? 'Aprobado' : qualityCheck.result === 'rework_required' ? 'Requiere retrabajo' : this.getStatusLabel(qualityCheck.result)}`
+      : 'Pendiente de control';
+
+    const closingLabel = queue?.origin_type === 'stock'
+      ? 'Cerrar producción y generar stock terminado'
+      : 'Cerrar producción y dejar listo para entrega';
+
+    return [
+      {
+        key: 'order',
+        label: 'Pedido / origen',
+        description: orderLabel,
+        date: this.formatDateTimeLabel(queue?.created_at || job.created_at),
+        status: this.getStepStatus(0, timelineIndex, failedIndex),
+      },
+      {
+        key: 'planned',
+        label: 'Planificación',
+        description: bomLabel,
+        date: this.formatDateTimeLabel(queue?.planned_start_at || queue?.created_at),
+        status: this.getStepStatus(1, timelineIndex, failedIndex),
+      },
+      {
+        key: 'materials',
+        label: 'Materiales',
+        description: materialLabel,
+        date: this.formatDateTimeLabel(firstReservation?.created_at),
+        status: this.getStepStatus(2, timelineIndex, failedIndex),
+      },
+      {
+        key: 'production',
+        label: 'Producción / impresión',
+        description: productionLabel,
+        date: this.formatDateTimeLabel(job.started_at || queue?.production_started_at),
+        status: this.getStepStatus(3, timelineIndex, failedIndex),
+      },
+      {
+        key: 'postprocess',
+        label: 'Postproceso',
+        description: postprocessLabel,
+        date: this.formatDateTimeLabel(postprocessJob?.started_at || postprocessJob?.finished_at),
+        status: this.getStepStatus(4, timelineIndex, failedIndex),
+      },
+      {
+        key: 'quality',
+        label: 'Control de calidad',
+        description: qualityLabel,
+        date: this.formatDateTimeLabel(qualityCheck?.checked_at),
+        status: this.getStepStatus(5, timelineIndex, failedIndex),
+      },
+      {
+        key: 'finished',
+        label: 'Cierre',
+        description: closingLabel,
+        date: this.formatDateTimeLabel(queue?.finished_at || job.finished_at),
+        status: this.getStepStatus(6, timelineIndex, failedIndex),
+      },
+    ];
+  }
+
+  private getTimelineIndex(
+    queue: ProductionQueue | null,
+    job: ProductionJob,
+    postprocessJob: ProductionJob | null,
+    qualityCheck: QualityCheck | null,
+    hasReservations: boolean,
+  ): number {
+    const queueStatus = queue?.status || '';
+
+    if (queueStatus === 'finished') {
+      return 6;
+    }
+
+    if (qualityCheck?.result === 'approved' || queueStatus === 'quality_check' || queueStatus === 'partially_finished') {
+      return 5;
+    }
+
+    if (
+      queueStatus === 'postprocess' ||
+      !!postprocessJob?.started_at ||
+      !!postprocessJob?.finished_at
+    ) {
+      return 4;
+    }
+
+    if (
+      ['in_progress', 'paused', 'blocked', 'finished'].includes(job.status) ||
+      queueStatus === 'in_progress'
+    ) {
+      return 3;
+    }
+
+    if (queueStatus === 'materials_reserved' || hasReservations) {
+      return 2;
+    }
+
+    if (queueStatus === 'planned') {
+      return 1;
+    }
+
+    return 0;
+  }
+
+  private getStepStatus(
+    index: number,
+    currentIndex: number,
+    failedIndex: number | null,
+  ): 'done' | 'current' | 'pending' | 'failed' {
+    if (failedIndex !== null && index === failedIndex) {
+      return 'failed';
+    }
+
+    if (index < currentIndex) {
+      return 'done';
+    }
+
+    if (index === currentIndex) {
+      return 'current';
+    }
+
+    return 'pending';
+  }
+
+  getTimelineClass(step: ProductionStep): string {
+    return `timeline-${step.status}`;
+  }
+
+  formatDateTimeLabel(value: string | null | undefined): string {
+    if (!value) {
+      return '';
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return '';
+    }
+
+    return new Intl.DateTimeFormat('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
   }
 
   /* =========================
