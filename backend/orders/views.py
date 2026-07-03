@@ -227,7 +227,7 @@ class OrderViewSet(
                         "product": item.product,
                         "product_variant": item.product_variant,
                         "bom": item.bom,
-                        "status": "planned",
+                        "status": "pending",
                         "priority": item.priority or order.priority,
                         "quantity_planned": item.quantity,
                         "promised_date": item.due_date or order.due_date,

@@ -237,6 +237,16 @@ export interface ProductionQueue {
   id: number;
 
   jobs: ProductionJob[];
+  quality_approved?: boolean;
+  has_open_jobs?: boolean;
+  has_open_reservations?: boolean;
+  has_material_reservations?: boolean;
+  can_confirm_planning?: boolean;
+  can_confirm_materials?: boolean;
+  can_start_production?: boolean;
+  can_close?: boolean;
+  next_action?: string | null;
+  next_action_label?: string;
   events?: ProductionEvent[];
   failures?: ProductionFailure[];
   material_reservations?: ProductionReservation[];
@@ -420,6 +430,18 @@ export class ProductionService {
     return this.http.post(`${this.apiUrl}/queues/${queueId}/confirm-materials/`, {});
   }
 
+  updateJob(id: number, payload: Partial<CreateProductionJobPayload>): Observable<ProductionJob> {
+    return this.http.patch<ProductionJob>(`${this.apiUrl}/jobs/${id}/`, payload);
+  }
+
+  createReservation(payload: Partial<ProductionReservation>): Observable<ProductionReservation> {
+    return this.http.post<ProductionReservation>(`${this.apiUrl}/reservations/`, payload);
+  }
+
+  updateReservation(id: number, payload: Partial<ProductionReservation>): Observable<ProductionReservation> {
+    return this.http.patch<ProductionReservation>(`${this.apiUrl}/reservations/${id}/`, payload);
+  }
+
   finishQueuePrint(queueId: number): Observable<unknown> {
     return this.http.post(`${this.apiUrl}/queues/${queueId}/finish-print/`, {});
   }
@@ -453,10 +475,6 @@ export class ProductionService {
     return this.http.post<ProductionJob>(`${this.apiUrl}/jobs/`, payload);
   }
 
-  updateJob(id: number, payload: Partial<CreateProductionJobPayload>): Observable<ProductionJob> {
-    return this.http.patch<ProductionJob>(`${this.apiUrl}/jobs/${id}/`, payload);
-  }
-
   startJob(id: number): Observable<unknown> {
     return this.http.post(`${this.apiUrl}/jobs/${id}/start/`, {});
   }
@@ -485,10 +503,6 @@ export class ProductionService {
   }
 
   
-
-  createReservation(payload: Partial<ProductionReservation>): Observable<ProductionReservation> {
-    return this.http.post<ProductionReservation>(`${this.apiUrl}/reservations/`, payload);
-  }
 
   createFailure(payload: Partial<ProductionFailure>): Observable<ProductionFailure> {
     return this.http.post<ProductionFailure>(`${this.apiUrl}/failures/`, payload);

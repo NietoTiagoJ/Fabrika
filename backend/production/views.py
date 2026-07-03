@@ -269,6 +269,23 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
         queue = self.get_object()
         previous = queue.status
 
+        main_job = queue.jobs.order_by("id").first()
+        if not main_job:
+            return Response(
+                {"detail": "Asigná impresora, material y tiempo estimado antes de confirmar la planificación."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        printer_assigned = getattr(main_job, "printer", None) is not None
+        estimated_minutes = (getattr(main_job, "estimated_minutes", 0) or 0) or (getattr(main_job, "estimated_print_minutes", 0) or 0)
+        has_material = queue.material_reservations.filter(status__in=["active", "partially_consumed"]).exists()
+
+        if not printer_assigned or estimated_minutes <= 0 or not has_material:
+            return Response(
+                {"detail": "Asigná impresora, material y tiempo estimado antes de confirmar la planificación."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         queue.status = "planned"
         queue.save(update_fields=["status", "updated_at"])
 
@@ -277,6 +294,7 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             event_type="planned",
             previous_value=previous,
             new_value=queue.status,
+            description="Planificación confirmada.",
             created_by=request.user,
         )
 
@@ -290,6 +308,12 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
         if queue.status not in ["planned", "materials_reserved"]:
             return Response(
                 {"detail": "La cola debe estar planificada para confirmar materiales."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not queue.material_reservations.filter(status__in=["active", "partially_consumed"]).exists():
+            return Response(
+                {"detail": "Asigná al menos un material o reserva antes de confirmar materiales."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -318,21 +342,55 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        has_postprocess_job = queue.jobs.filter(
-            job_type__in=["post_process", "postprocess", "sanding", "painting", "assembly"],
-        ).exists()
+        now = timezone.now()
+        actual_work_minutes = request.data.get("actual_work_minutes")
 
-        queue.status = "postprocess" if has_postprocess_job else "quality_check"
-        queue.save(update_fields=["status", "updated_at"])
+        with transaction.atomic():
+            print_jobs = queue.jobs.filter(
+                job_type__in=["print", "printing"],
+            ).exclude(
+                status__in=["finished", "cancelled", "failed"],
+            )
 
-        ProductionEvent.objects.create(
-            queue=queue,
-            event_type="finished",
-            previous_value=previous,
-            new_value=queue.status,
-            description="Impresión finalizada. Se avanza al siguiente paso del flujo.",
-            created_by=request.user,
-        )
+            for job in print_jobs:
+                job_previous = job.status
+                job.status = "finished"
+                job.finished_at = job.finished_at or now
+
+                update_fields = ["status", "finished_at", "updated_at"]
+
+                if actual_work_minutes not in [None, ""]:
+                    job.actual_work_minutes = int(actual_work_minutes)
+                    update_fields.append("actual_work_minutes")
+
+                job.save(update_fields=update_fields)
+
+                ProductionEvent.objects.create(
+                    queue=queue,
+                    job=job,
+                    event_type="finished",
+                    previous_value=job_previous,
+                    new_value=job.status,
+                    created_by=request.user,
+                )
+
+            has_postprocess_job = queue.jobs.filter(
+                job_type__in=["post_process", "postprocess", "sanding", "painting", "assembly"],
+            ).exclude(
+                status__in=["finished", "cancelled", "failed"],
+            ).exists()
+
+            queue.status = "postprocess" if has_postprocess_job else "quality_check"
+            queue.save(update_fields=["status", "updated_at"])
+
+            ProductionEvent.objects.create(
+                queue=queue,
+                event_type="finished",
+                previous_value=previous,
+                new_value=queue.status,
+                description="Impresión finalizada. Se avanza al siguiente paso del flujo.",
+                created_by=request.user,
+            )
 
         return Response({"success": True, "status": queue.status})
 
@@ -341,20 +399,50 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
         queue = self.get_object()
         previous = queue.status
 
-        queue.status = "in_progress"
-        queue.save(update_fields=[
-            "status",
-            "production_started_at",
-            "updated_at",
-        ])
+        main_job = queue.jobs.order_by("id").first()
+        if not main_job or getattr(main_job, "printer", None) is None:
+            return Response(
+                {"detail": "Asigná una impresora antes de iniciar la producción."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        ProductionEvent.objects.create(
-            queue=queue,
-            event_type="started",
-            previous_value=previous,
-            new_value=queue.status,
-            created_by=request.user,
-        )
+        now = timezone.now()
+
+        with transaction.atomic():
+            queue.status = "in_progress"
+            queue.production_started_at = queue.production_started_at or now
+            queue.save(update_fields=[
+                "status",
+                "production_started_at",
+                "updated_at",
+            ])
+
+            if main_job.status not in ["finished", "cancelled", "failed"]:
+                job_previous = main_job.status
+                main_job.status = "in_progress"
+                main_job.started_at = main_job.started_at or now
+                main_job.save(update_fields=[
+                    "status",
+                    "started_at",
+                    "updated_at",
+                ])
+
+                ProductionEvent.objects.create(
+                    queue=queue,
+                    job=main_job,
+                    event_type="started",
+                    previous_value=job_previous,
+                    new_value=main_job.status,
+                    created_by=request.user,
+                )
+
+            ProductionEvent.objects.create(
+                queue=queue,
+                event_type="started",
+                previous_value=previous,
+                new_value=queue.status,
+                created_by=request.user,
+            )
 
         return Response({"success": True, "status": queue.status})
 
@@ -479,10 +567,31 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             )
 
         with transaction.atomic():
+            now = timezone.now()
+
+            if force_close:
+                open_jobs.update(
+                    status="finished",
+                    finished_at=now,
+                    updated_at=now,
+                )
+
+                for reservation in open_reservations:
+                    reserved_quantity = reservation.reserved_quantity or Decimal("0")
+                    consumed_quantity = reservation.consumed_quantity or Decimal("0")
+                    remaining_quantity = reserved_quantity - consumed_quantity
+
+                    if remaining_quantity > 0:
+                        reservation.released_quantity = remaining_quantity
+                        reservation.save(update_fields=[
+                            "released_quantity",
+                            "updated_at",
+                        ])
+
             queue.quantity_completed = quantity_completed
             queue.quantity_failed = quantity_failed
             queue.status = "finished"
-            queue.finished_at = timezone.now()
+            queue.finished_at = now
             queue.save(update_fields=[
                 "quantity_completed",
                 "quantity_failed",

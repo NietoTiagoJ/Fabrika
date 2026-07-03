@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
@@ -92,6 +92,17 @@ export class MaterialsService {
   getMaterials(): Observable<Material[]> {
     return this.http.get<Material[]>(
       `${this.apiUrl}/inventory/items/`
+    );
+  }
+
+  getProductionMaterials(): Observable<Material[]> {
+    const params = new HttpParams()
+      .set('item_kind', 'consumable')
+      .set('active', 'true');
+
+    return this.http.get<Material[]>(
+      `${this.apiUrl}/inventory/items/`,
+      { params }
     );
   }
 

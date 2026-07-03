@@ -68,3 +68,53 @@ class ProductionQueueSerializerTests(SimpleTestCase):
         self.assertFalse(serializer.get_has_open_jobs(queue))
         self.assertFalse(serializer.get_has_open_reservations(queue))
         self.assertFalse(serializer.get_can_close(queue))
+
+    def test_pending_queue_exposes_planning_action(self):
+        queue = AttrNamespace(
+            status="pending",
+            quality_checks=FakeQuerySet(),
+            jobs=FakeQuerySet([
+                SimpleNamespace(
+                    status="pending",
+                    printer=1,
+                    estimated_minutes=120,
+                    estimated_print_minutes=120,
+                )
+            ]),
+            material_reservations=FakeQuerySet([SimpleNamespace(status="active")]),
+        )
+
+        serializer = ProductionQueueSerializer(queue)
+
+        self.assertTrue(serializer.get_can_confirm_planning(queue))
+        self.assertEqual(serializer.get_next_action(queue), "mark-planned")
+        self.assertEqual(serializer.get_next_action_label(queue), "Confirmar planificación")
+
+    def test_quality_check_queue_exposes_quality_approval_label(self):
+        queue = AttrNamespace(
+            status="quality_check",
+            quality_checks=FakeQuerySet([SimpleNamespace(result="pending")]),
+            jobs=FakeQuerySet([SimpleNamespace(status="finished")]),
+            material_reservations=FakeQuerySet([SimpleNamespace(status="released")]),
+        )
+
+        serializer = ProductionQueueSerializer(queue)
+
+        self.assertEqual(serializer.get_next_action(queue), "approve-quality")
+        self.assertEqual(serializer.get_next_action_label(queue), "Aprobar control de calidad")
+
+    def test_in_progress_queue_with_open_print_job_exposes_finish_print_label(self):
+        queue = AttrNamespace(
+            status="in_progress",
+            quality_checks=FakeQuerySet(),
+            jobs=FakeQuerySet([
+                SimpleNamespace(status="in_progress", job_type="print"),
+                SimpleNamespace(status="finished", job_type="postprocess"),
+            ]),
+            material_reservations=FakeQuerySet([SimpleNamespace(status="active")]),
+        )
+
+        serializer = ProductionQueueSerializer(queue)
+
+        self.assertEqual(serializer.get_next_action(queue), "finish-print-job")
+        self.assertEqual(serializer.get_next_action_label(queue), "Finalizar impresión")

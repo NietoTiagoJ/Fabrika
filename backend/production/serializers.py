@@ -165,7 +165,12 @@ class ProductionQueueSerializer(serializers.ModelSerializer):
     quality_approved = serializers.SerializerMethodField()
     has_open_jobs = serializers.SerializerMethodField()
     has_open_reservations = serializers.SerializerMethodField()
+    has_material_reservations = serializers.SerializerMethodField()
+    can_confirm_planning = serializers.SerializerMethodField()
+    can_confirm_materials = serializers.SerializerMethodField()
+    can_start_production = serializers.SerializerMethodField()
     can_close = serializers.SerializerMethodField()
+    close_blockers = serializers.SerializerMethodField()
     next_action = serializers.SerializerMethodField()
     next_action_label = serializers.SerializerMethodField()
 
@@ -187,7 +192,12 @@ class ProductionQueueSerializer(serializers.ModelSerializer):
             "quality_approved",
             "has_open_jobs",
             "has_open_reservations",
+            "has_material_reservations",
+            "can_confirm_planning",
+            "can_confirm_materials",
+            "can_start_production",
             "can_close",
+            "close_blockers",
             "next_action",
             "next_action_label",
         ]
@@ -212,6 +222,7 @@ class ProductionQueueSerializer(serializers.ModelSerializer):
             "has_open_jobs",
             "has_open_reservations",
             "can_close",
+            "close_blockers",
             "next_action",
             "next_action_label",
         ]
@@ -269,6 +280,17 @@ class ProductionQueueSerializer(serializers.ModelSerializer):
             for job in jobs
         )
 
+    def get_has_material_reservations(self, obj):
+        reservations = getattr(obj, "material_reservations", None)
+
+        if reservations is None:
+            return False
+
+        if hasattr(reservations, "filter"):
+            return reservations.exists()
+
+        return any(getattr(reservation, "id", None) is not None for reservation in reservations)
+
     def get_has_open_reservations(self, obj):
         reservations = getattr(obj, "material_reservations", None)
 
@@ -283,8 +305,50 @@ class ProductionQueueSerializer(serializers.ModelSerializer):
             for reservation in reservations
         )
 
+    def get_can_confirm_planning(self, obj):
+        if getattr(obj, "status", None) != "pending":
+            return False
+
+        jobs = getattr(obj, "jobs", None)
+        if jobs is None:
+            return False
+
+        if hasattr(jobs, "order_by"):
+            main_job = jobs.order_by("id").first()
+        else:
+            main_job = next(iter(jobs), None) if hasattr(jobs, "__iter__") else None
+
+        if not main_job:
+            return False
+
+        printer_assigned = getattr(main_job, "printer", None) is not None
+        estimated_minutes = (getattr(main_job, "estimated_minutes", 0) or 0) or (getattr(main_job, "estimated_print_minutes", 0) or 0)
+        has_material = self.get_has_material_reservations(obj)
+
+        return printer_assigned and estimated_minutes > 0 and has_material
+
+    def get_can_confirm_materials(self, obj):
+        return getattr(obj, "status", None) in ["planned", "materials_reserved"] and self.get_has_material_reservations(obj)
+
+    def get_can_start_production(self, obj):
+        return getattr(obj, "status", None) == "materials_reserved" and self.get_has_material_reservations(obj)
+
     def get_can_close(self, obj):
         return self.get_quality_approved(obj) and not self.get_has_open_jobs(obj) and not self.get_has_open_reservations(obj)
+
+    def get_close_blockers(self, obj):
+        blockers = []
+
+        if not self.get_quality_approved(obj):
+            blockers.append("quality")
+
+        if self.get_has_open_jobs(obj):
+            blockers.append("open_jobs")
+
+        if self.get_has_open_reservations(obj):
+            blockers.append("open_reservations")
+
+        return blockers
 
     def get_next_action(self, obj):
         status = getattr(obj, "status", None)
@@ -293,22 +357,34 @@ class ProductionQueueSerializer(serializers.ModelSerializer):
             return None
 
         if status == "pending":
-            return "approve_planning"
+            return "mark-planned"
 
         if status == "planned":
-            return "confirm_materials"
+            return "confirm-materials"
 
         if status == "materials_reserved":
-            return "start_production"
+            return "start"
 
         if status == "in_progress":
-            return "finish_print_job"
+            jobs = getattr(obj, "jobs", None)
+            if jobs is None:
+                return "send-to-quality"
+
+            try:
+                has_open_print_job = jobs.filter(job_type__in=["print", "printing"]).exclude(status__in=["finished", "cancelled", "failed"]).exists()
+            except Exception:
+                has_open_print_job = any(
+                    getattr(job, "job_type", None) in ["print", "printing"] and getattr(job, "status", None) not in ["finished", "cancelled", "failed"]
+                    for job in jobs
+                )
+
+            return "finish-print-job" if has_open_print_job else "send-to-quality"
 
         if status == "postprocess":
-            return "send_to_quality"
+            return "send-to-quality"
 
         if status in ["quality_check", "partially_finished"]:
-            return "approve_quality" if not self.get_quality_approved(obj) else "close"
+            return "approve-quality" if not self.get_quality_approved(obj) else "close"
 
         return None
 
@@ -316,12 +392,12 @@ class ProductionQueueSerializer(serializers.ModelSerializer):
         action = self.get_next_action(obj)
 
         mapping = {
-            "approve_planning": "Aprobar planificación",
-            "confirm_materials": "Confirmar materiales",
-            "start_production": "Iniciar producción",
-            "finish_print_job": "Finalizar impresión",
-            "send_to_quality": "Enviar a calidad",
-            "approve_quality": "Aprobar calidad",
+            "mark-planned": "Confirmar planificación",
+            "confirm-materials": "Confirmar materiales",
+            "start": "Iniciar producción",
+            "finish-print-job": "Finalizar impresión",
+            "send-to-quality": "Enviar a calidad",
+            "approve-quality": "Aprobar control de calidad",
             "close": "Cerrar producción",
         }
 

@@ -8,7 +8,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { forkJoin, Observable } from 'rxjs';
+import { forkJoin, Observable, of } from 'rxjs';
 
 import {
   ProductionService,
@@ -26,6 +26,11 @@ import {
   PrintersService,
   Printer,
 } from '../../core/services/printers';
+
+import {
+  MaterialsService,
+  Material,
+} from '../../core/services/materials';
 
 type ProductionStatusFilter =
   | 'all'
@@ -127,6 +132,7 @@ export class Production implements OnInit {
   qualityChecks: QualityCheck[] = [];
   events: ProductionEvent[] = [];
   printers: Printer[] = [];
+  materials: Material[] = [];
 
   loading = true;
   saving = false;
@@ -135,6 +141,13 @@ export class Production implements OnInit {
 
   selectedJob: ProductionJob | null = null;
   detailPanelOpen = false;
+  planningForm = {
+    printerId: null as number | null,
+    estimatedMinutes: 0,
+    notes: '',
+    materialId: null as number | null,
+    reservedQuantity: 1,
+  };
 
   searchTerm = '';
   statusFilter: ProductionStatusFilter = 'all';
@@ -145,6 +158,7 @@ export class Production implements OnInit {
   constructor(
     private productionService: ProductionService,
     private printersService: PrintersService,
+    private materialsService: MaterialsService,
     private router: Router,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
@@ -172,6 +186,7 @@ export class Production implements OnInit {
       qualityChecks: this.productionService.getQualityChecks(),
       events: this.productionService.getEvents(),
       printers: this.printersService.getPrinters(),
+      materials: this.materialsService.getProductionMaterials(),
     }).subscribe({
       next: (response) => {
         this.zone.run(() => {
@@ -182,6 +197,7 @@ export class Production implements OnInit {
           this.qualityChecks = this.normalizeList<QualityCheck>(response.qualityChecks);
           this.events = this.normalizeList<ProductionEvent>(response.events);
           this.printers = this.normalizeList<Printer>(response.printers as any);
+          this.materials = this.normalizeList<Material>(response.materials as any).filter((material: Material) => this.isProductionConsumable(material));
 
           const rawJobs = this.normalizeList<ProductionJob>(response.jobs);
           this.jobs = this.buildJobs(rawJobs, this.queues);
@@ -417,7 +433,38 @@ export class Production implements OnInit {
 
   selectJob(job: ProductionJob): void {
     this.selectedJob = job;
+    this.syncPlanningForm(job);
     this.detailPanelOpen = true;
+  }
+
+  private isProductionConsumable(material: Material): boolean {
+    if (!material || material.active === false) {
+      return false;
+    }
+
+    const itemKind = (material.item_kind || '').toLowerCase();
+    const materialType = (material.material_type || '').toLowerCase();
+    const category = (material.category || '').toLowerCase();
+    const name = (material.name || '').toLowerCase();
+    const excludedKeywords = ['tool', 'tools', 'machine', 'machines', 'asset', 'assets', 'spare', 'spares', 'pinza', 'pinzas'];
+
+    if (itemKind && !['consumable', 'material'].includes(itemKind)) {
+      return false;
+    }
+
+    if (excludedKeywords.some((keyword) => name.includes(keyword) || category.includes(keyword) || materialType.includes(keyword))) {
+      return false;
+    }
+
+    if (materialType && !['filament', 'resina', 'plastic', 'pla', 'petg', 'abs', 'tpu', 'nylon', 'polycarbonate', 'material'].includes(materialType)) {
+      return false;
+    }
+
+    if (category && !['material', 'consumable', 'filament', 'resina', 'plastic'].includes(category)) {
+      return false;
+    }
+
+    return true;
   }
 
   openDetailPanel(job?: ProductionJob): void {
@@ -429,11 +476,101 @@ export class Production implements OnInit {
       return;
     }
 
+    this.syncPlanningForm(this.selectedJob);
     this.detailPanelOpen = true;
   }
 
   closeDetailPanel(): void {
     this.detailPanelOpen = false;
+  }
+
+  private syncPlanningForm(job: ProductionJob | null): void {
+    const existingReservation = job ? this.getJobReservations(job)[0] || null : null;
+
+    this.planningForm = {
+      printerId: job?.printer ?? null,
+      estimatedMinutes: this.toNumber(job?.estimated_minutes || job?.estimated_print_minutes),
+      notes: job?.notes || '',
+      materialId: existingReservation?.inventory ?? null,
+      reservedQuantity: this.toNumber(existingReservation?.reserved_quantity || 1),
+    };
+  }
+
+  savePlanningDraft(callback?: () => void): void {
+    if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    this.saving = true;
+    this.error = '';
+    this.successMessage = '';
+
+    const selectedQueue = this.getSelectedQueue(this.selectedJob);
+    const existingReservation = this.getJobReservations(this.selectedJob)[0] || null;
+    const jobUpdate$ = this.productionService.updateJob(this.selectedJob.id, {
+      printer: this.planningForm.printerId,
+      estimated_minutes: this.planningForm.estimatedMinutes,
+      estimated_print_minutes: this.planningForm.estimatedMinutes,
+      notes: this.planningForm.notes,
+    });
+
+    const reservationPayload: Partial<ProductionReservation> = {
+      queue: selectedQueue?.id ?? null,
+      job: this.selectedJob.id,
+      inventory: this.planningForm.materialId ?? undefined,
+      source: 'manual',
+      reserved_quantity: this.toNumber(this.planningForm.reservedQuantity || 1).toString(),
+      estimated_quantity: this.toNumber(this.planningForm.reservedQuantity || 1).toString(),
+      notes: this.planningForm.notes,
+    };
+
+    const reservationRequest$ = this.planningForm.materialId
+      ? (
+          existingReservation
+            ? this.productionService.updateReservation(existingReservation.id, reservationPayload)
+            : this.productionService.createReservation(reservationPayload)
+        )
+      : of(null);
+
+    forkJoin([jobUpdate$, reservationRequest$]).subscribe({
+      next: () => {
+        this.zone.run(() => {
+          this.successMessage = 'Planificación guardada.';
+          this.saving = false;
+          this.loadProduction();
+
+          if (callback) {
+            callback();
+          }
+        });
+      },
+      error: (error: any) => {
+        this.zone.run(() => {
+          const detail = error?.error?.detail || 'No se pudo guardar la planificación.';
+          this.error = detail;
+          this.saving = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
+  }
+
+  confirmPlanning(): void {
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    if (!queue || this.saving) {
+      return;
+    }
+
+    if (!this.planningForm.materialId || this.toNumber(this.planningForm.reservedQuantity) <= 0) {
+      this.error = 'Seleccioná un material y cantidad antes de confirmar la planificación.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    this.savePlanningDraft(() => {
+      this.runQueueAction(queue, 'mark-planned');
+    });
   }
 
   /* =========================
@@ -516,11 +653,11 @@ export class Production implements OnInit {
       return false;
     }
 
-    if (['finished', 'cancelled'].includes(queue.status)) {
+    if (['finished', 'cancelled', 'failed'].includes(queue.status)) {
       return false;
     }
 
-    return !['cancelled', 'failed'].includes(job.status);
+    return this.isQueueQualityApproved(queue, job);
   }
 
   getSelectedQueueAction(queue: ProductionQueue | null): { action: string; label: string; enabled: boolean } {
@@ -531,27 +668,47 @@ export class Production implements OnInit {
     const nextAction = (queue as any).next_action || null;
     const nextLabel = (queue as any).next_action_label || '';
 
-    const fallbackMap: Record<string, { action: string; label: string }> = {
-      pending: { action: 'mark-planned', label: 'Aprobar planificación' },
-      planned: { action: 'confirm-materials', label: 'Confirmar materiales' },
-      materials_reserved: { action: 'start', label: 'Iniciar producción' },
-      in_progress: { action: 'finish-print', label: 'Finalizar impresión' },
-      postprocess: { action: 'send-to-quality', label: 'Enviar a calidad' },
-      quality_check: { action: 'approve-quality', label: 'Aprobar calidad' },
-      partially_finished: { action: 'approve-quality', label: 'Aprobar calidad' },
-    };
+    const enabled = (() => {
+      if (nextAction === 'mark-planned') {
+        return (queue as any).can_confirm_planning ?? true;
+      }
 
-    const fallback = fallbackMap[queue.status] || null;
+      if (nextAction === 'confirm-materials') {
+        return (queue as any).can_confirm_materials ?? true;
+      }
+
+      if (nextAction === 'start') {
+        return (queue as any).can_start_production ?? true;
+      }
+
+      if (nextAction === 'close') {
+        return this.isQueueQualityApproved(queue, this.selectedJob);
+      }
+
+      return true;
+    })();
 
     if (nextAction && nextLabel) {
-      return { action: nextAction, label: nextLabel, enabled: true };
+      return { action: nextAction, label: nextLabel, enabled };
     }
 
-    if (fallback) {
-      return { action: fallback.action, label: fallback.label, enabled: true };
+    return { action: '', label: 'Sin acción', enabled: false };
+  }
+
+  runSelectedQueueAction(): void {
+    const queue = this.getSelectedQueue(this.selectedJob);
+    const queueAction = this.getSelectedQueueAction(queue);
+
+    if (!queue || this.saving || !queueAction.action) {
+      return;
     }
 
-    return { action: 'close', label: 'Cerrar producción', enabled: !!(queue as any).quality_approved };
+    if (queueAction.action === 'close') {
+      this.closeSelectedProduction(false);
+      return;
+    }
+
+    this.runQueueAction(queue, queueAction.action);
   }
 
   runQueueAction(queue: ProductionQueue | null, action: string, forceClose = false): void {
@@ -571,18 +728,23 @@ export class Production implements OnInit {
       request$ = this.productionService.confirmQueueMaterials(queue.id);
     } else if (action === 'start') {
       request$ = this.productionService.startQueue(queue.id);
-    } else if (action === 'finish-print') {
+    } else if (action === 'finish-print-job' || action === 'finish-print') {
       request$ = this.productionService.finishQueuePrint(queue.id);
     } else if (action === 'send-to-quality') {
       request$ = this.productionService.sendQueueToQuality(queue.id);
     } else if (action === 'approve-quality') {
       request$ = this.productionService.approveQueueQuality(queue.id);
-    } else {
+    } else if (action === 'close') {
       request$ = this.productionService.closeQueue(queue.id, {
         quantity_completed: this.toNumber(queue.quantity_planned || 1),
         quantity_failed: 0,
         force_close: forceClose,
       });
+    } else {
+      this.error = `Acción de producción no soportada: ${action}`;
+      this.saving = false;
+      this.cdr.detectChanges();
+      return;
     }
 
     request$.subscribe({
@@ -617,14 +779,14 @@ export class Production implements OnInit {
       return;
     }
 
-    if (!this.canCloseSelectedProduction(this.selectedJob)) {
-      this.error = 'Esta producción ya está cerrada o no se puede cerrar desde este estado.';
+    if (['finished', 'cancelled', 'failed'].includes(queue.status)) {
+      this.error = 'Esta producción ya está cerrada o cancelada.';
       this.cdr.detectChanges();
       return;
     }
 
     const actionInfo = this.getSelectedQueueAction(queue);
-    const canClose = (queue as any).quality_approved === true;
+    const canClose = this.isQueueQualityApproved(queue, this.selectedJob);
 
     if (actionInfo.action !== 'close' && !forceClose) {
       this.runQueueAction(queue, actionInfo.action, false);
@@ -1184,6 +1346,21 @@ export class Production implements OnInit {
       return 'Resolver bloqueo antes de continuar.';
     }
 
+    const queue = this.getSelectedQueue(job);
+    const queueAction = this.getSelectedQueueAction(queue);
+
+    if (queue?.status === 'finished') {
+      return 'Producción finalizada.';
+    }
+
+    if (queue?.status === 'quality_check' && this.isQueueQualityApproved(queue, job)) {
+      return 'Calidad aprobada. Cerrá la producción para dejar el pedido listo.';
+    }
+
+    if (queueAction.action && queueAction.label && queueAction.label !== 'Sin acción') {
+      return queueAction.label;
+    }
+
     if (this.getNormalizedJobType(job) === 'print' && !job.printer && !['finished', 'cancelled', 'failed'].includes(job.status)) {
       return 'Asignar impresora.';
     }
@@ -1732,6 +1909,59 @@ export class Production implements OnInit {
   
 
 
+  private getQueueQualityChecks(
+    queue: ProductionQueue | null,
+    job: ProductionJob | null = this.selectedJob,
+  ): QualityCheck[] {
+    if (!queue?.id) {
+      return [];
+    }
+
+    return this.qualityChecks
+      .filter((item: QualityCheck) => {
+        const sameQueue = item.queue === queue.id;
+        const sameJob = !job || !item.job || item.job === job.id;
+
+        return sameQueue && sameJob;
+      })
+      .sort((a: QualityCheck, b: QualityCheck) => {
+        const dateA = new Date((a as any).checked_at || (a as any).created_at || '').getTime() || 0;
+        const dateB = new Date((b as any).checked_at || (b as any).created_at || '').getTime() || 0;
+
+        return dateB - dateA;
+      });
+  }
+
+  private getApprovedQualityCheck(
+    queue: ProductionQueue | null,
+    job: ProductionJob | null = this.selectedJob,
+  ): QualityCheck | null {
+    return this.getQueueQualityChecks(queue, job)
+      .find((item: QualityCheck) => item.result === 'approved') || null;
+  }
+
+  private getCurrentQualityCheck(
+    queue: ProductionQueue | null,
+    job: ProductionJob | null = this.selectedJob,
+  ): QualityCheck | null {
+    return (
+      this.getApprovedQualityCheck(queue, job) ||
+      this.getQueueQualityChecks(queue, job)[0] ||
+      null
+    );
+  }
+
+  private isQueueQualityApproved(
+    queue: ProductionQueue | null,
+    job: ProductionJob | null = this.selectedJob,
+  ): boolean {
+    if (!queue) {
+      return false;
+    }
+
+    return (queue as any).quality_approved === true || !!this.getApprovedQualityCheck(queue, job);
+  }
+
   /* =========================
      DETAIL DRAWER / PROCESS
   ========================= */
@@ -1857,9 +2087,7 @@ export class Production implements OnInit {
       return this.getNormalizedJobType(item) === 'postprocess';
     }) || null;
 
-    const qualityCheck = this.qualityChecks.find((item: QualityCheck) => {
-      return item.queue === queue?.id && (!item.job || item.job === job.id);
-    }) || null;
+    const qualityCheck = this.getCurrentQualityCheck(queue, job);
 
     const reservations = this.getJobReservations(job);
     const firstReservation = reservations[0] || null;
@@ -1967,11 +2195,23 @@ export class Production implements OnInit {
   ): number {
     const queueStatus = queue?.status || '';
 
+    if (!queue) {
+      return 0;
+    }
+
+    // Producción completamente cerrada:
+    // devuelve 7 para que también "Cierre" quede como done/verde.
     if (queueStatus === 'finished') {
+      return 7;
+    }
+
+    // Calidad aprobada pero producción todavía no cerrada:
+    // Cierre queda como etapa actual/morada.
+    if (qualityCheck?.result === 'approved') {
       return 6;
     }
 
-    if (qualityCheck?.result === 'approved' || queueStatus === 'quality_check' || queueStatus === 'partially_finished') {
+    if (queueStatus === 'quality_check' || queueStatus === 'partially_finished') {
       return 5;
     }
 
@@ -1984,17 +2224,25 @@ export class Production implements OnInit {
     }
 
     if (
-      ['in_progress', 'paused', 'blocked', 'finished'].includes(job.status) ||
-      queueStatus === 'in_progress'
+      queueStatus === 'in_progress' ||
+      ['in_progress', 'paused', 'blocked'].includes(job.status)
     ) {
       return 3;
     }
 
-    if (queueStatus === 'materials_reserved' || hasReservations) {
-      return 2;
+    if (queueStatus === 'materials_reserved') {
+      return 3;
     }
 
     if (queueStatus === 'planned') {
+      return 2;
+    }
+
+    if (queueStatus === 'pending' || queueStatus === 'draft') {
+      return 1;
+    }
+
+    if (hasReservations) {
       return 1;
     }
 

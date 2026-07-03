@@ -713,6 +713,86 @@
           </section>
 
           <section class="drawer-section">
+            <h3>Planificación operativa</h3>
+
+            <div class="planning-grid">
+              <label>
+                <span>Impresora</span>
+                <select [(ngModel)]="planningForm.printerId" [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'">
+                  <option [ngValue]="null">Sin asignar</option>
+                  @for (printer of printers; track printer.id) {
+                    <option [ngValue]="printer.id">{{ printer.name }}</option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Tiempo estimado (min)</span>
+                <input
+                  type="number"
+                  min="0"
+                  [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'"
+                  [(ngModel)]="planningForm.estimatedMinutes"
+                />
+              </label>
+            </div>
+
+            <div class="planning-grid">
+              <label>
+                <span>Material</span>
+                <select [(ngModel)]="planningForm.materialId" [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'">
+                  <option [ngValue]="null">Sin material</option>
+                  @for (material of materials; track material.id) {
+                    <option [ngValue]="material.id">{{ material.name }}</option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Cantidad reservada</span>
+                <input
+                  type="number"
+                  min="1"
+                  [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'"
+                  [(ngModel)]="planningForm.reservedQuantity"
+                />
+              </label>
+            </div>
+
+            <label class="planning-notes">
+              <span>Notas</span>
+              <textarea
+                rows="3"
+                [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'"
+                [(ngModel)]="planningForm.notes"
+                placeholder="Detalle de planificación, condiciones o restricciones"
+              ></textarea>
+            </label>
+
+            @if (getSelectedQueue(selectedJob)?.status === 'pending') {
+              <div class="drawer-actions-stack">
+                <button
+                  type="button"
+                  class="secondary-button full-button"
+                  [disabled]="saving"
+                  (click)="savePlanningDraft()"
+                >
+                  {{ saving ? 'Guardando...' : 'Guardar planificación' }}
+                </button>
+
+                <button
+                  type="button"
+                  class="primary-button full-button"
+                  [disabled]="saving"
+                  (click)="confirmPlanning()"
+                >
+                  {{ saving ? 'Procesando...' : 'Confirmar planificación' }}
+                </button>
+              </div>
+            }
+          </section>
+
+          <section class="drawer-section">
             <h3>Proceso</h3>
 
             <div class="process-timeline">
@@ -748,14 +828,16 @@
               @let queue = getSelectedQueue(selectedJob);
               @let queueAction = getSelectedQueueAction(queue);
 
-              <button
-                type="button"
-                class="primary-button full-button"
-                [disabled]="saving || !queueAction.enabled"
-                (click)="closeSelectedProduction(false)"
-              >
-                {{ saving ? 'Procesando...' : queueAction.label }}
-              </button>
+              @if (queueAction.action) {
+                <button
+                  type="button"
+                  class="primary-button full-button"
+                  [disabled]="saving || !queueAction.enabled"
+                  (click)="runSelectedQueueAction()"
+                >
+                  {{ saving ? 'Procesando...' : queueAction.label }}
+                </button>
+              }
 
               @if (queueAction.action === 'close') {
                 <button
