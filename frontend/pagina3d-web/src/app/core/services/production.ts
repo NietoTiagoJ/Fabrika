@@ -42,7 +42,33 @@ export interface CloseProductionQueueResponse {
   quantity_failed: string;
   order_status?: string | null;
 }
+export interface ProductionMaterialAvailabilityItem {
+  inventory: number;
+  name: string;
+  sku?: string | null;
+  unit?: string | null;
+  item_kind?: string | null;
+  category?: string | null;
+  color?: string | null;
+  brand?: string | null;
 
+  required_quantity: string;
+  available_quantity: string;
+  stock_available_quantity?: string;
+  reserved_by_other_productions?: string;
+  missing_quantity: string;
+
+  enough: boolean;
+  reservation_ids?: number[];
+}
+
+export interface ProductionMaterialAvailability {
+  has_materials: boolean;
+  can_confirm: boolean;
+  materials: ProductionMaterialAvailabilityItem[];
+  missing_materials: ProductionMaterialAvailabilityItem[];
+  detail: string;
+}
 export interface ProductionFailure {
   id: number;
 
@@ -424,6 +450,12 @@ export class ProductionService {
 
   markQueuePlanned(queueId: number): Observable<unknown> {
     return this.http.post(`${this.apiUrl}/queues/${queueId}/mark-planned/`, {});
+  }
+
+  getQueueMaterialAvailability(queueId: number): Observable<ProductionMaterialAvailability> {
+    return this.http.get<ProductionMaterialAvailability>(
+      `${this.apiUrl}/queues/${queueId}/material-availability/`,
+    );
   }
 
   confirmQueueMaterials(queueId: number): Observable<unknown> {

@@ -3,27 +3,49 @@ from decimal import Decimal
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-from orders.models import Order
 from inventory.models import InventoryMovement
 
 from .models import (
     ProductionQueue,
+    ProductionEvent,
     ProductionFailure,
     ProductionMaterialReservation,
+    ProductionConsumption,
 )
 
 
-@receiver(post_save, sender=Order)
-def create_production_queue(sender, instance, created, **kwargs):
-    if instance.status != "approved":
+@receiver(post_save, sender=ProductionQueue)
+def create_production_queue_event(sender, instance, created, **kwargs):
+    if not created:
         return
 
-    ProductionQueue.objects.get_or_create(
-        order=instance,
+    ProductionEvent.objects.get_or_create(
+        queue=instance,
+        event_type="created",
+        idempotency_key=f"queue-{instance.id}-created",
         defaults={
-            "company": instance.company,
-            "priority": instance.priority,
-            "promised_date": instance.due_date,
+            "description": f"Producción creada: {instance.code or instance.id}.",
+            "created_by": instance.created_by,
+        },
+    )
+
+
+@receiver(post_save, sender=ProductionMaterialReservation)
+def create_material_reservation_event(sender, instance, created, **kwargs):
+    if not created:
+        return
+
+    ProductionEvent.objects.get_or_create(
+        queue=instance.queue or instance.job.queue,
+        job=instance.job,
+        event_type="material_reserved",
+        idempotency_key=f"reservation-{instance.id}-created",
+        defaults={
+            "description": (
+                f"Material reservado: {instance.inventory}. "
+                f"Cantidad: {instance.reserved_quantity}."
+            ),
+            "created_by": instance.created_by,
         },
     )
 
@@ -75,6 +97,25 @@ def create_inventory_loss_from_failure(
         idempotency_key=f"failure-{instance.id}",
         created_by=instance.reported_by,
     )
+
+    try:
+        ProductionConsumption.objects.create(
+            queue=instance.queue,
+            job=instance.job,
+            reservation=reservation,
+            inventory=reservation.inventory,
+            quantity=wasted_quantity,
+            waste_quantity=wasted_quantity,
+            unit_cost_snapshot=reservation.inventory.cost_per_unit,
+            reason="failure",
+            inventory_movement=movement,
+            notes=instance.failure_reason,
+            created_by=instance.reported_by,
+        )
+    except Exception:
+        # Si ProductionConsumption todavía no existe por una migración anterior,
+        # no bloqueamos el registro de falla ni el movimiento de inventario.
+        pass
 
     ProductionFailure.objects.filter(
         pk=instance.pk,

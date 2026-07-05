@@ -9,7 +9,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from inventory.models import InventoryMovement
+from inventory.models import Inventory, InventoryMovement
 
 from .models import (
     ProductionQueue,
@@ -85,7 +85,245 @@ def get_bom_item_display_name(item):
         or "Ítem de receta"
     )
 
+def get_bom_item_display_name(item):
+    inventory = getattr(item, "inventory", None)
+    service = getattr(item, "service", None)
 
+    if inventory:
+        return getattr(inventory, "name", "Material")
+
+    if service:
+        return getattr(service, "name", "Servicio")
+
+    return (
+        getattr(item, "custom_name", None)
+        or getattr(item, "name", None)
+        or "Ítem de receta"
+    )
+PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES = [
+    "active",
+    "partially_consumed",
+]
+
+PRODUCTION_CLOSED_QUEUE_STATUSES = [
+    "finished",
+    "cancelled",
+    "failed",
+]
+
+
+def get_production_reservation_open_quantity(reservation):
+    if not reservation:
+        return Decimal("0")
+
+    reserved_quantity = Decimal(
+        str(getattr(reservation, "reserved_quantity", 0) or 0)
+    )
+    consumed_quantity = Decimal(
+        str(getattr(reservation, "consumed_quantity", 0) or 0)
+    )
+    released_quantity = Decimal(
+        str(getattr(reservation, "released_quantity", 0) or 0)
+    )
+
+    open_quantity = reserved_quantity - consumed_quantity - released_quantity
+
+    if open_quantity < 0:
+        return Decimal("0")
+
+    return open_quantity
+
+
+def update_production_material_reservation_status(reservation):
+    open_quantity = get_production_reservation_open_quantity(reservation)
+
+    consumed_quantity = Decimal(
+        str(getattr(reservation, "consumed_quantity", 0) or 0)
+    )
+    released_quantity = Decimal(
+        str(getattr(reservation, "released_quantity", 0) or 0)
+    )
+
+    if open_quantity <= 0:
+        if consumed_quantity > 0:
+            reservation.status = "consumed"
+        elif released_quantity > 0:
+            reservation.status = "released"
+        else:
+            reservation.status = "cancelled"
+
+        return reservation
+
+    if consumed_quantity > 0:
+        reservation.status = "partially_consumed"
+        return reservation
+
+    reservation.status = "active"
+    return reservation
+
+
+def get_queue_material_availability(queue, lock_inventory=False):
+    reservations = list(
+        queue.material_reservations
+        .select_related("inventory")
+        .filter(status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES)
+    )
+
+    if not reservations:
+        return {
+            "has_materials": False,
+            "can_confirm": False,
+            "materials": [],
+            "missing_materials": [],
+            "detail": "No hay materiales asignados a esta producción.",
+        }
+
+    required_by_inventory = {}
+
+    for reservation in reservations:
+        if not reservation.inventory_id:
+            continue
+
+        open_quantity = get_production_reservation_open_quantity(reservation)
+
+        if open_quantity <= 0:
+            continue
+
+        inventory_id = reservation.inventory_id
+
+        if inventory_id not in required_by_inventory:
+            required_by_inventory[inventory_id] = {
+                "inventory_id": inventory_id,
+                "required_quantity": Decimal("0"),
+                "reservation_ids": [],
+            }
+
+        required_by_inventory[inventory_id]["required_quantity"] += open_quantity
+        required_by_inventory[inventory_id]["reservation_ids"].append(reservation.id)
+
+    inventory_ids = list(required_by_inventory.keys())
+
+    if not inventory_ids:
+        return {
+            "has_materials": False,
+            "can_confirm": False,
+            "materials": [],
+            "missing_materials": [],
+            "detail": "No hay cantidades abiertas para reservar.",
+        }
+
+    inventory_queryset = Inventory.objects.filter(id__in=inventory_ids)
+
+    if lock_inventory:
+        inventory_queryset = inventory_queryset.select_for_update()
+
+    inventories = {
+        inventory.id: inventory
+        for inventory in inventory_queryset
+    }
+
+    other_open_reservations = (
+        ProductionMaterialReservation.objects
+        .select_related("inventory", "queue")
+        .filter(
+            inventory_id__in=inventory_ids,
+            status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES,
+        )
+        .exclude(queue_id=queue.id)
+        .exclude(queue__status__in=PRODUCTION_CLOSED_QUEUE_STATUSES)
+    )
+
+    reserved_by_other_queues = {
+        inventory_id: Decimal("0")
+        for inventory_id in inventory_ids
+    }
+
+    for reservation in other_open_reservations:
+        reserved_by_other_queues[reservation.inventory_id] += (
+            get_production_reservation_open_quantity(reservation)
+        )
+
+    materials = []
+    missing_materials = []
+
+    for inventory_id, requirement in required_by_inventory.items():
+        inventory = inventories.get(inventory_id)
+        required_quantity = requirement["required_quantity"]
+
+        if not inventory:
+            row = {
+                "inventory": inventory_id,
+                "name": "Material no encontrado",
+                "sku": None,
+                "unit": None,
+                "required_quantity": str(required_quantity),
+                "available_quantity": "0",
+                "stock_available_quantity": "0",
+                "reserved_by_other_productions": "0",
+                "missing_quantity": str(required_quantity),
+                "enough": False,
+                "reservation_ids": requirement["reservation_ids"],
+            }
+
+            materials.append(row)
+            missing_materials.append(row)
+            continue
+
+        available_quantity = Decimal(
+            str(getattr(inventory, "available_quantity", 0) or 0)
+        )
+
+        reserved_by_other = reserved_by_other_queues.get(
+            inventory_id,
+            Decimal("0"),
+        )
+
+        effective_available = available_quantity - reserved_by_other
+
+        if effective_available < 0:
+            effective_available = Decimal("0")
+
+        missing_quantity = required_quantity - effective_available
+
+        if missing_quantity < 0:
+            missing_quantity = Decimal("0")
+
+        enough = missing_quantity <= 0
+
+        row = {
+            "inventory": inventory.id,
+            "name": inventory.name,
+            "sku": inventory.sku,
+            "unit": inventory.unit,
+            "item_kind": inventory.item_kind,
+            "category": inventory.category,
+            "color": inventory.color,
+            "brand": inventory.brand,
+            "required_quantity": str(required_quantity),
+            "available_quantity": str(effective_available),
+            "stock_available_quantity": str(available_quantity),
+            "reserved_by_other_productions": str(reserved_by_other),
+            "missing_quantity": str(missing_quantity),
+            "enough": enough,
+            "reservation_ids": requirement["reservation_ids"],
+        }
+
+        materials.append(row)
+
+        if not enough:
+            missing_materials.append(row)
+
+    return {
+        "has_materials": len(materials) > 0,
+        "can_confirm": len(materials) > 0 and len(missing_materials) == 0,
+        "materials": materials,
+        "missing_materials": missing_materials,
+        "detail": (
+            "Material suficiente."
+            if len(missing_materials) == 0
+            else "Material insuficiente."
+        ),
+    }
 class ProductionQueueViewSet(viewsets.ModelViewSet):
     serializer_class = ProductionQueueSerializer
     permission_classes = [IsAuthenticated]
@@ -300,37 +538,76 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
 
         return Response({"success": True, "status": queue.status})
 
+    @action(detail=True, methods=["get"], url_path="material-availability")
+    def material_availability(self, request, pk=None):
+        queue = self.get_object()
+
+        availability = get_queue_material_availability(
+            queue=queue,
+            lock_inventory=False,
+        )
+
+        return Response(availability)
+
     @action(detail=True, methods=["post"], url_path="confirm-materials")
     def confirm_materials(self, request, pk=None):
         queue = self.get_object()
-        previous = queue.status
 
-        if queue.status not in ["planned", "materials_reserved"]:
-            return Response(
-                {"detail": "La cola debe estar planificada para confirmar materiales."},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            queue = (
+                ProductionQueue.objects
+                .select_for_update()
+                .get(id=queue.id)
             )
 
-        if not queue.material_reservations.filter(status__in=["active", "partially_consumed"]).exists():
-            return Response(
-                {"detail": "Asigná al menos un material o reserva antes de confirmar materiales."},
-                status=status.HTTP_400_BAD_REQUEST,
+            previous = queue.status
+
+            if queue.status not in ["planned", "materials_reserved"]:
+                return Response(
+                    {"detail": "La cola debe estar planificada para confirmar materiales."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if not queue.material_reservations.filter(
+                status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES
+            ).exists():
+                return Response(
+                    {"detail": "Asigná al menos un material o reserva antes de confirmar materiales."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            availability = get_queue_material_availability(
+                queue=queue,
+                lock_inventory=True,
             )
 
-        queue.status = "materials_reserved"
-        queue.save(update_fields=["status", "updated_at"])
+            if not availability["can_confirm"]:
+                return Response(
+                    {
+                        "detail": "Material insuficiente para confirmar producción.",
+                        "material_availability": availability,
+                        "missing_materials": availability["missing_materials"],
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        ProductionEvent.objects.create(
-            queue=queue,
-            event_type="material_reserved",
-            previous_value=previous,
-            new_value=queue.status,
-            description="Materiales confirmados para producción.",
-            created_by=request.user,
-        )
+            queue.status = "materials_reserved"
+            queue.save(update_fields=["status", "updated_at"])
 
-        return Response({"success": True, "status": queue.status})
+            ProductionEvent.objects.create(
+                queue=queue,
+                event_type="material_reserved",
+                previous_value=previous,
+                new_value=queue.status,
+                description="Materiales confirmados para producción.",
+                created_by=request.user,
+            )
 
+        return Response({
+            "success": True,
+            "status": queue.status,
+            "material_availability": availability,
+        })
     @action(detail=True, methods=["post"], url_path="finish-print")
     def finish_print(self, request, pk=None):
         queue = self.get_object()
@@ -397,18 +674,53 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
         queue = self.get_object()
-        previous = queue.status
-
-        main_job = queue.jobs.order_by("id").first()
-        if not main_job or getattr(main_job, "printer", None) is None:
-            return Response(
-                {"detail": "Asigná una impresora antes de iniciar la producción."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        now = timezone.now()
 
         with transaction.atomic():
+            queue = (
+                ProductionQueue.objects
+                .select_for_update()
+                .get(id=queue.id)
+            )
+
+            previous = queue.status
+
+            if queue.status != "materials_reserved":
+                return Response(
+                    {
+                        "detail": (
+                            "Confirmá materiales antes de iniciar la producción. "
+                            "La cola debe estar en estado materials_reserved."
+                        ),
+                        "current_status": queue.status,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            main_job = queue.jobs.order_by("id").first()
+
+            if not main_job or getattr(main_job, "printer", None) is None:
+                return Response(
+                    {"detail": "Asigná una impresora antes de iniciar la producción."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            availability = get_queue_material_availability(
+                queue=queue,
+                lock_inventory=True,
+            )
+
+            if not availability["can_confirm"]:
+                return Response(
+                    {
+                        "detail": "Material insuficiente para iniciar producción.",
+                        "material_availability": availability,
+                        "missing_materials": availability["missing_materials"],
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            now = timezone.now()
+
             queue.status = "in_progress"
             queue.production_started_at = queue.production_started_at or now
             queue.save(update_fields=[
@@ -444,8 +756,11 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 created_by=request.user,
             )
 
-        return Response({"success": True, "status": queue.status})
-
+        return Response({
+            "success": True,
+            "status": queue.status,
+            "material_availability": availability,
+        })
     @action(detail=True, methods=["post"], url_path="send-to-quality")
     def send_to_quality(self, request, pk=None):
         queue = self.get_object()
@@ -577,16 +892,22 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 )
 
                 for reservation in open_reservations:
-                    reserved_quantity = reservation.reserved_quantity or Decimal("0")
-                    consumed_quantity = reservation.consumed_quantity or Decimal("0")
-                    remaining_quantity = reserved_quantity - consumed_quantity
+                    remaining_quantity = get_production_reservation_open_quantity(
+                        reservation
+                    )
 
                     if remaining_quantity > 0:
-                        reservation.released_quantity = remaining_quantity
-                        reservation.save(update_fields=[
-                            "released_quantity",
-                            "updated_at",
-                        ])
+                        reservation.released_quantity = Decimal(
+                            str(reservation.released_quantity or 0)
+                        ) + remaining_quantity
+
+                    update_production_material_reservation_status(reservation)
+
+                    reservation.save(update_fields=[
+                        "released_quantity",
+                        "status",
+                        "updated_at",
+                    ])
 
             queue.quantity_completed = quantity_completed
             queue.quantity_failed = quantity_failed
@@ -671,40 +992,93 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
         job = self.get_object()
-        previous = job.status
 
-        if not job.can_start:
-            return Response(
-                {"detail": "El trabajo tiene dependencias pendientes."},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            job = (
+                ProductionJob.objects
+                .select_related("queue")
+                .select_for_update()
+                .get(id=job.id)
             )
 
-        job.status = "in_progress"
-        job.save(update_fields=[
-            "status",
-            "started_at",
-            "updated_at",
-        ])
+            queue = (
+                ProductionQueue.objects
+                .select_for_update()
+                .get(id=job.queue_id)
+            )
 
-        if job.queue.status not in ["in_progress"]:
-            job.queue.status = "in_progress"
-            job.queue.save(update_fields=[
+            previous = job.status
+
+            if queue.status not in ["materials_reserved", "in_progress"]:
+                return Response(
+                    {
+                        "detail": (
+                            "Confirmá materiales antes de iniciar trabajos de producción."
+                        ),
+                        "queue_status": queue.status,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if not job.can_start:
+                return Response(
+                    {"detail": "El trabajo tiene dependencias pendientes."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if queue.status == "materials_reserved":
+                availability = get_queue_material_availability(
+                    queue=queue,
+                    lock_inventory=True,
+                )
+
+                if not availability["can_confirm"]:
+                    return Response(
+                        {
+                            "detail": "Material insuficiente para iniciar el trabajo.",
+                            "material_availability": availability,
+                            "missing_materials": availability["missing_materials"],
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            else:
+                availability = None
+
+            job.status = "in_progress"
+            job.started_at = job.started_at or timezone.now()
+            job.save(update_fields=[
                 "status",
-                "production_started_at",
+                "started_at",
                 "updated_at",
             ])
 
-        ProductionEvent.objects.create(
-            queue=job.queue,
-            job=job,
-            event_type="started",
-            previous_value=previous,
-            new_value=job.status,
-            created_by=request.user,
-        )
+            if queue.status != "in_progress":
+                queue.status = "in_progress"
+                queue.production_started_at = queue.production_started_at or timezone.now()
+                queue.save(update_fields=[
+                    "status",
+                    "production_started_at",
+                    "updated_at",
+                ])
 
-        return Response({"success": True, "status": job.status})
+            ProductionEvent.objects.create(
+                queue=queue,
+                job=job,
+                event_type="started",
+                previous_value=previous,
+                new_value=job.status,
+                created_by=request.user,
+            )
 
+        response = {
+            "success": True,
+            "status": job.status,
+        }
+
+        if availability is not None:
+            response["material_availability"] = availability
+
+        return Response(response)
     @action(detail=True, methods=["post"], url_path="pause")
     def pause(self, request, pk=None):
         job = self.get_object()
@@ -847,6 +1221,7 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             reservation = (
                 job.material_reservations
                 .select_for_update()
+                .select_related("inventory")
                 .filter(id=reservation_id)
                 .first()
             )
@@ -876,6 +1251,16 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            if consumed_quantity > Decimal(str(reservation.inventory.current_quantity or 0)):
+                return Response(
+                    {
+                        "detail": "No hay stock físico suficiente para registrar el consumo.",
+                        "current_quantity": str(reservation.inventory.current_quantity),
+                        "requested_consumption": str(consumed_quantity),
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             movement = InventoryMovement.objects.create(
                 inventory=reservation.inventory,
                 order=job.queue.order,
@@ -893,7 +1278,16 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             reservation.consumed_quantity = consumed_quantity
             reservation.released_quantity = released_quantity
             reservation.inventory_movement = movement
-            reservation.save()
+
+            update_production_material_reservation_status(reservation)
+
+            reservation.save(update_fields=[
+                "consumed_quantity",
+                "released_quantity",
+                "inventory_movement",
+                "status",
+                "updated_at",
+            ])
 
             consumption = ProductionConsumption.objects.create(
                 queue=job.queue,
@@ -939,7 +1333,6 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             "released_quantity": str(released_quantity),
             "reservation_status": reservation.status,
         })
-
 
 class ProductionEventViewSet(viewsets.ModelViewSet):
     serializer_class = ProductionEventSerializer

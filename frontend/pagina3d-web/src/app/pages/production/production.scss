@@ -2016,3 +2016,143 @@
   gap: 10px;
   margin-top: 14px;
 }
+/* ========================= */
+/* MATERIAL AVAILABILITY */
+/* ========================= */
+
+.material-availability-card {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #e8edf7;
+  border-radius: 16px;
+  background: #fbfcff;
+}
+
+.material-availability-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+
+  strong {
+    display: block;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 950;
+  }
+
+  small {
+    display: block;
+    margin-top: 5px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.4;
+  }
+}
+
+.availability-pill {
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 950;
+  white-space: nowrap;
+
+  &.ok {
+    color: #166534;
+    background: #dcfce7;
+  }
+
+  &.danger {
+    color: #dc2626;
+    background: #fee2e2;
+  }
+
+  &.neutral {
+    color: #475569;
+    background: #f1f5f9;
+  }
+}
+
+.availability-list {
+  display: grid;
+  gap: 10px;
+}
+
+.availability-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #e8edf7;
+  background: #ffffff;
+
+  > div {
+    min-width: 0;
+  }
+
+  strong {
+    display: block;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 950;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    margin-top: 4px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  > span {
+    min-height: 26px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 950;
+    white-space: nowrap;
+  }
+
+  &.material-ok {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+
+    > span {
+      color: #166534;
+      background: #dcfce7;
+    }
+  }
+
+  &.material-missing {
+    border-color: #fecaca;
+    background: #fff5f5;
+
+    > span {
+      color: #dc2626;
+      background: #fee2e2;
+    }
+  }
+}
+
+.availability-empty {
+  padding: 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+}

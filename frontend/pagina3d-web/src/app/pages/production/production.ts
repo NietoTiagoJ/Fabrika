@@ -20,6 +20,8 @@ import {
   ProductionConsumption,
   QualityCheck,
   ApiListResponse,
+  ProductionMaterialAvailability,
+  ProductionMaterialAvailabilityItem,
 } from '../../core/services/production';
 
 import {
@@ -134,6 +136,8 @@ export class Production implements OnInit {
   printers: Printer[] = [];
   materials: Material[] = [];
 
+  selectedMaterialAvailability: ProductionMaterialAvailability | null = null;
+  materialAvailabilityLoading = false;
   loading = true;
   saving = false;
   error = '';
@@ -435,6 +439,7 @@ export class Production implements OnInit {
     this.selectedJob = job;
     this.syncPlanningForm(job);
     this.detailPanelOpen = true;
+    this.refreshSelectedMaterialAvailability(false);
   }
 
   private isProductionConsumable(material: Material): boolean {
@@ -478,12 +483,115 @@ export class Production implements OnInit {
 
     this.syncPlanningForm(this.selectedJob);
     this.detailPanelOpen = true;
+    this.refreshSelectedMaterialAvailability(false);
   }
 
   closeDetailPanel(): void {
     this.detailPanelOpen = false;
   }
 
+  private refreshSelectedMaterialAvailability(showError = false): void {
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    this.loadMaterialAvailabilityForQueue(queue, showError);
+  }
+
+  private loadMaterialAvailabilityForQueue(
+    queue: ProductionQueue | null,
+    showError = false,
+  ): void {
+    if (!queue?.id) {
+      this.selectedMaterialAvailability = null;
+      this.materialAvailabilityLoading = false;
+      return;
+    }
+
+    const queueId = queue.id;
+
+    this.materialAvailabilityLoading = true;
+
+    this.productionService.getQueueMaterialAvailability(queueId).subscribe({
+      next: (availability: ProductionMaterialAvailability) => {
+        this.zone.run(() => {
+          const currentQueue = this.getSelectedQueue(this.selectedJob);
+
+          if (currentQueue?.id === queueId) {
+            this.selectedMaterialAvailability = availability;
+          }
+
+          this.materialAvailabilityLoading = false;
+          this.cdr.detectChanges();
+        });
+      },
+      error: (error: any) => {
+        this.zone.run(() => {
+          const currentQueue = this.getSelectedQueue(this.selectedJob);
+
+          if (currentQueue?.id === queueId) {
+            this.selectedMaterialAvailability = null;
+          }
+
+          if (showError) {
+            this.error =
+              error?.error?.detail ||
+              'No se pudo consultar la disponibilidad de materiales.';
+          }
+
+          this.materialAvailabilityLoading = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
+  }
+
+  getSelectedMaterialAvailability(): ProductionMaterialAvailability | null {
+    return this.selectedMaterialAvailability;
+  }
+
+  hasSelectedMaterialShortage(): boolean {
+    const availability = this.getSelectedMaterialAvailability();
+
+    return !!availability && !availability.can_confirm;
+  }
+
+  getMaterialAvailabilitySummary(): string {
+    const availability = this.getSelectedMaterialAvailability();
+
+    if (!availability) {
+      return 'Sin datos de disponibilidad.';
+    }
+
+    if (!availability.has_materials) {
+      return availability.detail || 'No hay materiales asignados.';
+    }
+
+    if (availability.can_confirm) {
+      return 'Material suficiente para continuar.';
+    }
+
+    return 'Material insuficiente para continuar.';
+  }
+
+  getMaterialAvailabilityClass(item: ProductionMaterialAvailabilityItem): string {
+    return item.enough ? 'material-ok' : 'material-missing';
+  }
+
+  getMaterialAvailabilityStatusLabel(item: ProductionMaterialAvailabilityItem): string {
+    return item.enough ? 'Alcanza' : 'Falta material';
+  }
+
+  getMaterialAvailabilityDetail(item: ProductionMaterialAvailabilityItem): string {
+    const required = this.number(item.required_quantity);
+    const available = this.number(item.available_quantity);
+    const missing = this.number(item.missing_quantity);
+    const unit = item.unit || 'u.';
+
+    if (item.enough) {
+      return `Requiere ${required} ${unit} · Disponible ${available} ${unit}`;
+    }
+
+    return `Requiere ${required} ${unit} · Disponible ${available} ${unit} · Faltan ${missing} ${unit}`;
+  }  
   private syncPlanningForm(job: ProductionJob | null): void {
     const existingReservation = job ? this.getJobReservations(job)[0] || null : null;
 
@@ -668,16 +776,26 @@ export class Production implements OnInit {
     const nextAction = (queue as any).next_action || null;
     const nextLabel = (queue as any).next_action_label || '';
 
+    const availability = this.getSelectedMaterialAvailability();
+
     const enabled = (() => {
       if (nextAction === 'mark-planned') {
         return (queue as any).can_confirm_planning ?? true;
       }
 
       if (nextAction === 'confirm-materials') {
+        if (availability && !availability.can_confirm) {
+          return false;
+        }
+
         return (queue as any).can_confirm_materials ?? true;
       }
 
       if (nextAction === 'start') {
+        if (availability && !availability.can_confirm) {
+          return false;
+        }
+
         return (queue as any).can_start_production ?? true;
       }
 
@@ -720,6 +838,19 @@ export class Production implements OnInit {
     this.error = '';
     this.successMessage = '';
 
+    const availability = this.getSelectedMaterialAvailability();
+
+    if (
+      ['confirm-materials', 'start'].includes(action) &&
+      availability &&
+      !availability.can_confirm
+    ) {
+      this.error = this.getMaterialAvailabilitySummary();
+      this.saving = false;
+      this.cdr.detectChanges();
+      return;
+    }
+
     let request$: Observable<unknown>;
 
     if (action === 'mark-planned') {
@@ -757,7 +888,17 @@ export class Production implements OnInit {
       },
       error: (error: any) => {
         this.zone.run(() => {
-          const detail = error?.error?.detail || 'No se pudo actualizar la producción.';
+                    const availability = error?.error?.material_availability || null;
+
+          if (availability) {
+            this.selectedMaterialAvailability = availability;
+          }
+
+          const detail =
+            error?.error?.detail ||
+            this.getMaterialAvailabilitySummary() ||
+            'No se pudo actualizar la producción.';
+
           this.error = detail;
           this.saving = false;
           this.cdr.detectChanges();
@@ -1884,10 +2025,14 @@ export class Production implements OnInit {
       .replace(/[\u0300-\u036f]/g, '');
   }
 
-  private toNumber(value: string | number | null | undefined): number {
-    const numberValue = Number(value || 0);
+  toNumber(value: unknown): number {
+    const parsed = Number(value);
 
-    return Number.isFinite(numberValue) ? numberValue : 0;
+    if (Number.isNaN(parsed)) {
+      return 0;
+    }
+
+    return parsed;
   }
 
   private pickString(source: unknown, keys: string[]): string {

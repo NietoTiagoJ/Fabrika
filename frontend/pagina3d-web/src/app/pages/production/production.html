@@ -551,6 +551,10 @@
 
     </section>
 
+    <!-- ========================= -->
+    <!-- DETAIL DRAWER -->
+    <!-- ========================= -->
+
     @if (detailPanelOpen && selectedJob) {
       <section class="detail-overlay" (click)="closeDetailPanel()">
         <article class="production-detail-drawer" (click)="$event.stopPropagation()">
@@ -718,10 +722,16 @@
             <div class="planning-grid">
               <label>
                 <span>Impresora</span>
-                <select [(ngModel)]="planningForm.printerId" [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'">
+                <select
+                  [(ngModel)]="planningForm.printerId"
+                  [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'"
+                >
                   <option [ngValue]="null">Sin asignar</option>
+
                   @for (printer of printers; track printer.id) {
-                    <option [ngValue]="printer.id">{{ printer.name }}</option>
+                    <option [ngValue]="printer.id">
+                      {{ printer.name }}
+                    </option>
                   }
                 </select>
               </label>
@@ -740,10 +750,16 @@
             <div class="planning-grid">
               <label>
                 <span>Material</span>
-                <select [(ngModel)]="planningForm.materialId" [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'">
+                <select
+                  [(ngModel)]="planningForm.materialId"
+                  [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'"
+                >
                   <option [ngValue]="null">Sin material</option>
+
                   @for (material of materials; track material.id) {
-                    <option [ngValue]="material.id">{{ material.name }}</option>
+                    <option [ngValue]="material.id">
+                      {{ material.name }}
+                    </option>
                   }
                 </select>
               </label>
@@ -768,6 +784,75 @@
                 placeholder="Detalle de planificación, condiciones o restricciones"
               ></textarea>
             </label>
+
+            <div class="material-availability-card">
+              <div class="material-availability-header">
+                <div>
+                  <strong>Disponibilidad de material</strong>
+                  <small>{{ getMaterialAvailabilitySummary() }}</small>
+                </div>
+
+                @if (materialAvailabilityLoading) {
+                  <span class="availability-pill neutral">
+                    Consultando
+                  </span>
+                } @else if (!selectedMaterialAvailability) {
+                  <span class="availability-pill neutral">
+                    Sin datos
+                  </span>
+                } @else if (selectedMaterialAvailability.can_confirm) {
+                  <span class="availability-pill ok">
+                    Alcanza
+                  </span>
+                } @else {
+                  <span class="availability-pill danger">
+                    Revisar
+                  </span>
+                }
+              </div>
+
+              @if (materialAvailabilityLoading) {
+                <div class="availability-empty">
+                  Calculando gramos requeridos y disponibles...
+                </div>
+              } @else if (selectedMaterialAvailability?.materials?.length) {
+                <div class="availability-list">
+                  @for (item of selectedMaterialAvailability!.materials; track item.inventory) {
+                    <div
+                      class="availability-row"
+                      [ngClass]="getMaterialAvailabilityClass(item)"
+                    >
+                      <div>
+                        <strong>{{ item.name }}</strong>
+
+                        <small>
+                          {{ item.sku || 'Sin SKU' }} · {{ item.category || 'Sin categoría' }}
+                        </small>
+
+                        <small>
+                          {{ getMaterialAvailabilityDetail(item) }}
+                        </small>
+
+                        @if (toNumber(item.reserved_by_other_productions) > 0) {
+                          <small>
+                            Reservado por otras producciones:
+                            {{ number(item.reserved_by_other_productions) }} {{ item.unit || 'u.' }}
+                          </small>
+                        }
+                      </div>
+
+                      <span>
+                        {{ getMaterialAvailabilityStatusLabel(item) }}
+                      </span>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="availability-empty">
+                  No hay materiales asignados todavía.
+                </div>
+              }
+            </div>
 
             @if (getSelectedQueue(selectedJob)?.status === 'pending') {
               <div class="drawer-actions-stack">
@@ -832,11 +917,22 @@
                 <button
                   type="button"
                   class="primary-button full-button"
-                  [disabled]="saving || !queueAction.enabled"
+                  [disabled]="saving || materialAvailabilityLoading || !queueAction.enabled"
                   (click)="runSelectedQueueAction()"
                 >
                   {{ saving ? 'Procesando...' : queueAction.label }}
                 </button>
+
+                @if (
+                  (queueAction.action === 'confirm-materials' || queueAction.action === 'start') &&
+                  selectedMaterialAvailability &&
+                  !selectedMaterialAvailability.can_confirm
+                ) {
+                  <div class="blocked-box">
+                    <strong>Material insuficiente</strong>
+                    <p>{{ getMaterialAvailabilitySummary() }}</p>
+                  </div>
+                }
               }
 
               @if (queueAction.action === 'close') {
@@ -869,7 +965,6 @@
         </article>
       </section>
     }
-
 
   }
 

@@ -1,6 +1,7 @@
+import re
 from decimal import Decimal
 
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from sequencing.services import generate_code
@@ -34,6 +35,35 @@ MULTIPLIER_PRESETS = [
     ("keychain", "Llavero x2"),
     ("custom", "Personalizado"),
 ]
+
+
+def generate_unique_quote_number(existing_numbers=None, prefix="Q", max_retries=25):
+    existing = set(existing_numbers or [])
+
+    for _ in range(max_retries):
+        try:
+            candidate = generate_document_number(prefix)
+        except Exception:
+            continue
+
+        if candidate and candidate not in existing:
+            return candidate
+
+        if candidate:
+            existing.add(candidate)
+
+    last_number = 0
+    for candidate in existing:
+        match = re.search(r"(\d+)$", candidate)
+        if match:
+            last_number = max(last_number, int(match.group(1)))
+
+    for offset in range(1, max_retries + 1):
+        candidate = f"{prefix}-{(last_number + offset):06d}"
+        if candidate not in existing:
+            return candidate
+
+    raise RuntimeError("No se pudo generar un quote_number único.")
 
 
 class Quote(models.Model):
@@ -400,8 +430,18 @@ class Quote(models.Model):
         super().save(*args, **kwargs)
 
         if is_new and not self.quote_number:
-            self.quote_number = generate_document_number("Q")
-            super().save(update_fields=["quote_number"])
+            for _ in range(5):
+                try:
+                    self.quote_number = generate_unique_quote_number()
+                    with transaction.atomic():
+                        super().save(update_fields=["quote_number"])
+                    break
+                except IntegrityError:
+                    continue
+            else:
+                self.quote_number = generate_unique_quote_number(prefix="Q", max_retries=50)
+                with transaction.atomic():
+                    super().save(update_fields=["quote_number"])
 
     def __str__(self):
         return self.quote_number or f"Presupuesto #{self.id}"

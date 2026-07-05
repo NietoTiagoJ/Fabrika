@@ -7,6 +7,8 @@ from .views import (
     ProductionEventViewSet,
     ProductionFailureViewSet,
     ProductionMaterialReservationViewSet,
+    ProductionConsumptionViewSet,
+    QualityCheckViewSet,
 )
 
 
@@ -40,6 +42,18 @@ router.register(
     r"reservations",
     ProductionMaterialReservationViewSet,
     basename="production-reservation",
+)
+
+router.register(
+    r"consumptions",
+    ProductionConsumptionViewSet,
+    basename="production-consumption",
+)
+
+router.register(
+    r"quality-checks",
+    QualityCheckViewSet,
+    basename="production-quality-check",
 )
 
 

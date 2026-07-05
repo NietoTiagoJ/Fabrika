@@ -4,11 +4,9 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
-from decimal import Decimal
 
 from documents.models import generate_document_number
 
-from sequencing.services import generate_code
 
 ORDER_STATUS = [
     ("draft", "Borrador"),
@@ -23,6 +21,7 @@ ORDER_STATUS = [
 ORDER_ITEM_STATUS = [
     ("pending", "Pendiente"),
     ("approved", "Aprobado"),
+    ("production_pending", "Producción pendiente"),
     ("in_production", "En producción"),
     ("ready", "Listo"),
     ("delivered", "Entregado"),
@@ -64,13 +63,27 @@ ORDER_PRIORITY = [
     ("urgent", "Urgente"),
 ]
 
+SERVICE_CATEGORIES = [
+    ("design", "Diseño"),
+    ("modeling", "Modelado"),
+    ("slicing", "Laminado"),
+    ("painting", "Pintura"),
+    ("postprocess", "Postproceso"),
+    ("assembly", "Armado"),
+    ("quality", "Control de calidad"),
+    ("packaging", "Embalaje"),
+    ("training", "Capacitación"),
+    ("technical", "Técnico"),
+    ("other", "Otro"),
+]
+
 
 class Order(models.Model):
-    order_number  = models.CharField(
+    order_number = models.CharField(
         max_length=20,
         unique=True,
         blank=True,
-        editable=False
+        editable=False,
     )
 
     company = models.ForeignKey(
@@ -236,8 +249,8 @@ class Order(models.Model):
         progress_map = {
             "draft": 0,
             "pending": 0,
-            "approved": 10,
-            "in_production": 50,
+            "approved": 15,
+            "in_production": 55,
             "ready": 90,
             "delivered": 100,
             "cancelled": 0,
@@ -257,7 +270,7 @@ class Order(models.Model):
             self.payment_status = "paid"
 
     def recalculate_totals(self, save=True):
-        items = self.items.all()
+        items = self.items.filter(active=True)
 
         self.final_price = sum(
             (item.total_price for item in items),
@@ -335,7 +348,7 @@ class Order(models.Model):
 
         if is_new and not self.order_number:
             self.order_number = generate_document_number("OT")
-            super().save(update_fields=["order_number"])
+            super().save(update_fields=["order_number", "updated_at"])
 
         if old_status and old_status != self.status:
             OrderStatusHistory.objects.create(
@@ -377,6 +390,45 @@ class OrderItem(models.Model):
 
     description = models.TextField(blank=True)
 
+    product = models.ForeignKey(
+        "inventory.Product",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_items",
+        help_text="Producto de catálogo vendido, si corresponde.",
+    )
+
+    product_variant = models.ForeignKey(
+        "inventory.ProductVariant",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_items",
+        help_text="Variante del producto vendida, si corresponde.",
+    )
+
+    bom = models.ForeignKey(
+        "inventory.ProductBOM",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_items",
+        help_text="Receta/BOM sugerida para producción.",
+    )
+
+    service_name = models.CharField(
+        max_length=180,
+        blank=True,
+        help_text="Servicio vendido si no hay modelo FK de servicio confirmado.",
+    )
+
+    service_category = models.CharField(
+        max_length=40,
+        choices=SERVICE_CATEGORIES,
+        blank=True,
+    )
+
     file = models.ForeignKey(
         "filesmanager.FileLibrary",
         on_delete=models.SET_NULL,
@@ -391,7 +443,7 @@ class OrderItem(models.Model):
         null=True,
         blank=True,
         related_name="order_items",
-        help_text="Ítem de inventario relacionado si corresponde.",
+        help_text="Ítem de inventario relacionado si corresponde: material, accesorio, repuesto.",
     )
 
     quantity = models.DecimalField(
@@ -500,6 +552,25 @@ class OrderItem(models.Model):
 
         return self.due_date < timezone.now().date()
 
+    @property
+    def production_progress_percent(self):
+        queues = getattr(self, "production_queues", None)
+
+        if not queues:
+            return 0
+
+        queue_list = list(queues.all())
+
+        if not queue_list:
+            return 0
+
+        total = sum(
+            Decimal(str(getattr(queue, "progress_percent", 0) or 0))
+            for queue in queue_list
+        )
+
+        return round(total / len(queue_list), 2)
+
     def clean(self):
         if self.quantity <= 0:
             raise ValidationError({
@@ -510,6 +581,13 @@ class OrderItem(models.Model):
             raise ValidationError({
                 "requires_postprocess": (
                     "No puede requerir postproceso si no requiere producción."
+                )
+            })
+
+        if self.item_type in ["material_sale", "accessory_sale"] and self.requires_production:
+            raise ValidationError({
+                "requires_production": (
+                    "Una venta directa de material/accesorio no debería requerir producción."
                 )
             })
 
@@ -597,17 +675,6 @@ class OrderPayment(models.Model):
             return
 
         order = self.order
-
-        previous_amount = Decimal("0")
-
-        if self.pk:
-            previous_amount = (
-                OrderPayment.objects
-                .filter(pk=self.pk)
-                .values_list("amount", flat=True)
-                .first()
-                or Decimal("0")
-            )
 
         already_paid = (
             order.payments
