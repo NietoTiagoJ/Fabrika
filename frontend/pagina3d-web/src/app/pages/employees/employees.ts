@@ -15,11 +15,18 @@ import {
   EmployeeArea,
   EmployeeContractType,
   EmployeeCreatePayload,
+  EmployeeEvent,
+  EmployeeEventPayload,
+  EmployeeEventType,
   EmployeeFilters,
+  EmployeeOptions,
   EmployeeStatus,
   EmployeeSummary,
   EmployeesService,
 } from '../../core/services/employees.service';
+
+type EmployeeDrawer = 'none' | 'employee' | 'event' | 'detail';
+type DrawerMode = 'create' | 'edit';
 
 interface EmployeeForm {
   first_name: string;
@@ -47,6 +54,13 @@ interface EmployeeForm {
   active: boolean;
 }
 
+interface EventForm {
+  event_type: EmployeeEventType;
+  title: string;
+  description: string;
+  event_date: string;
+}
+
 @Component({
   selector: 'app-employees',
   standalone: true,
@@ -59,18 +73,24 @@ interface EmployeeForm {
 })
 export class Employees implements OnInit {
   employees: Employee[] = [];
+  selectedEmployee: Employee | null = null;
+  selectedEmployeeEvents: EmployeeEvent[] = [];
 
   summary: EmployeeSummary = this.getEmptySummary();
+  options: EmployeeOptions = this.getFallbackOptions();
 
   loading = false;
+  loadingEvents = false;
   saving = false;
   error = '';
   formError = '';
 
-  showForm = false;
-  editingEmployee: Employee | null = null;
+  activeDrawer: EmployeeDrawer = 'none';
+  drawerMode: DrawerMode = 'create';
 
+  editingEmployee: Employee | null = null;
   employeeForm: EmployeeForm = this.getEmptyForm();
+  eventForm: EventForm = this.getEmptyEventForm();
 
   filters: EmployeeFilters = {
     search: '',
@@ -78,6 +98,7 @@ export class Employees implements OnInit {
     area: '',
     contract_type: '',
     active: '',
+    ordering: '-created_at',
   };
 
   constructor(
@@ -97,18 +118,19 @@ export class Employees implements OnInit {
   loadInitialData(): void {
     this.loading = true;
     this.error = '';
+    this.cdr.detectChanges();
 
     forkJoin({
       employees: this.employeesService.getEmployees(this.filters),
-      summary: this.employeesService.getSummary(),
+      summary: this.employeesService.getSummary(this.filters),
+      options: this.employeesService.getOptions(),
     }).subscribe({
-      next: (response: {
-        employees: Employee[];
-        summary: EmployeeSummary;
-      }) => {
+      next: (response) => {
         this.zone.run(() => {
           this.employees = response.employees;
           this.summary = response.summary;
+          this.options = response.options;
+          this.ensureSelectedEmployee();
           this.loading = false;
           this.cdr.detectChanges();
         });
@@ -127,11 +149,17 @@ export class Employees implements OnInit {
   loadEmployees(): void {
     this.loading = true;
     this.error = '';
+    this.cdr.detectChanges();
 
-    this.employeesService.getEmployees(this.filters).subscribe({
-      next: (employees: Employee[]) => {
+    forkJoin({
+      employees: this.employeesService.getEmployees(this.filters),
+      summary: this.employeesService.getSummary(this.filters),
+    }).subscribe({
+      next: (response) => {
         this.zone.run(() => {
-          this.employees = employees;
+          this.employees = response.employees;
+          this.summary = response.summary;
+          this.ensureSelectedEmployee();
           this.loading = false;
           this.cdr.detectChanges();
         });
@@ -147,22 +175,57 @@ export class Employees implements OnInit {
     });
   }
 
-  loadSummary(): void {
-    this.employeesService.getSummary().subscribe({
-      next: (summary: EmployeeSummary) => {
+  reload(): void {
+    this.loadInitialData();
+  }
+
+  private ensureSelectedEmployee(): void {
+    if (!this.employees.length) {
+      this.selectedEmployee = null;
+      this.selectedEmployeeEvents = [];
+      return;
+    }
+
+    const stillExists = this.selectedEmployee
+      ? this.employees.find((employee) => employee.id === this.selectedEmployee?.id)
+      : null;
+
+    this.selectedEmployee = stillExists || this.employees[0];
+    this.loadEmployeeEvents(this.selectedEmployee.id, false);
+  }
+
+  selectEmployee(employee: Employee): void {
+    this.selectedEmployee = employee;
+    this.loadEmployeeEvents(employee.id);
+  }
+
+  openDetailDrawer(employee: Employee): void {
+    this.selectedEmployee = employee;
+    this.loadEmployeeEvents(employee.id);
+    this.formError = '';
+    this.activeDrawer = 'detail';
+  }
+
+  loadEmployeeEvents(employeeId: number, showLoading = true): void {
+    this.loadingEvents = showLoading;
+
+    this.employeesService.getEmployeeEvents(employeeId).subscribe({
+      next: (events: EmployeeEvent[]) => {
         this.zone.run(() => {
-          this.summary = summary;
+          this.selectedEmployeeEvents = events;
+          this.loadingEvents = false;
           this.cdr.detectChanges();
         });
       },
       error: (error: HttpErrorResponse) => {
-        console.error(error);
+        this.zone.run(() => {
+          console.error(error);
+          this.selectedEmployeeEvents = [];
+          this.loadingEvents = false;
+          this.cdr.detectChanges();
+        });
       },
     });
-  }
-
-  reload(): void {
-    this.loadInitialData();
   }
 
   /* =========================
@@ -180,23 +243,26 @@ export class Employees implements OnInit {
       area: '',
       contract_type: '',
       active: '',
+      ordering: '-created_at',
     };
 
     this.loadEmployees();
   }
 
   /* =========================
-     FORM
+     DRAWERS
   ========================= */
 
   openCreateForm(): void {
+    this.drawerMode = 'create';
     this.editingEmployee = null;
     this.employeeForm = this.getEmptyForm();
     this.formError = '';
-    this.showForm = true;
+    this.activeDrawer = 'employee';
   }
 
   openEditForm(employee: Employee): void {
+    this.drawerMode = 'edit';
     this.editingEmployee = employee;
     this.employeeForm = {
       first_name: employee.first_name || '',
@@ -225,21 +291,65 @@ export class Employees implements OnInit {
     };
 
     this.formError = '';
-    this.showForm = true;
+    this.activeDrawer = 'employee';
   }
 
-  closeForm(): void {
-    this.showForm = false;
+  openEventDrawer(employee?: Employee): void {
+    const target = employee || this.selectedEmployee;
+
+    if (!target) {
+      this.error = 'Seleccioná un empleado para agregar un evento.';
+      return;
+    }
+
+    this.selectedEmployee = target;
+    this.eventForm = this.getEmptyEventForm();
+    this.formError = '';
+    this.activeDrawer = 'event';
+  }
+
+  closeDrawer(): void {
+    this.activeDrawer = 'none';
     this.saving = false;
     this.formError = '';
     this.editingEmployee = null;
     this.employeeForm = this.getEmptyForm();
+    this.eventForm = this.getEmptyEventForm();
   }
+
+  get drawerTitle(): string {
+    if (this.activeDrawer === 'detail') {
+      return this.selectedEmployee?.display_name || 'Detalle del empleado';
+    }
+
+    if (this.activeDrawer === 'event') {
+      return 'Agregar evento';
+    }
+
+    return this.drawerMode === 'edit' ? 'Editar empleado' : 'Nuevo empleado';
+  }
+
+  get drawerSubtitle(): string {
+    if (this.activeDrawer === 'detail') {
+      return 'Ficha operativa, costos, contacto, estado y eventos recientes.';
+    }
+
+    if (this.activeDrawer === 'event') {
+      return 'Registrá una nota, licencia, incidente, capacitación o cambio interno.';
+    }
+
+    return 'Datos personales, laborales y costos para producción, finanzas y reportes.';
+  }
+
+  /* =========================
+     SAVE EMPLOYEE
+  ========================= */
 
   saveEmployee(): void {
     this.formError = '';
 
     if (!this.validateForm()) {
+      this.cdr.detectChanges();
       return;
     }
 
@@ -257,9 +367,10 @@ export class Employees implements OnInit {
 
   private createEmployee(payload: EmployeeCreatePayload): void {
     this.employeesService.createEmployee(payload).subscribe({
-      next: () => {
+      next: (created: Employee) => {
         this.zone.run(() => {
-          this.closeForm();
+          this.selectedEmployee = created;
+          this.closeDrawer();
           this.loadInitialData();
           this.cdr.detectChanges();
         });
@@ -267,10 +378,7 @@ export class Employees implements OnInit {
       error: (error: HttpErrorResponse) => {
         this.zone.run(() => {
           console.error(error);
-          this.formError = this.getApiErrorMessage(
-            error,
-            'No se pudo crear el empleado.',
-          );
+          this.formError = this.getApiErrorMessage(error, 'No se pudo crear el empleado.');
           this.saving = false;
           this.cdr.detectChanges();
         });
@@ -278,14 +386,12 @@ export class Employees implements OnInit {
     });
   }
 
-  private updateEmployee(
-    id: number,
-    payload: Partial<EmployeeCreatePayload>,
-  ): void {
+  private updateEmployee(id: number, payload: Partial<EmployeeCreatePayload>): void {
     this.employeesService.updateEmployee(id, payload).subscribe({
-      next: () => {
+      next: (updated: Employee) => {
         this.zone.run(() => {
-          this.closeForm();
+          this.selectedEmployee = updated;
+          this.closeDrawer();
           this.loadInitialData();
           this.cdr.detectChanges();
         });
@@ -293,10 +399,7 @@ export class Employees implements OnInit {
       error: (error: HttpErrorResponse) => {
         this.zone.run(() => {
           console.error(error);
-          this.formError = this.getApiErrorMessage(
-            error,
-            'No se pudo actualizar el empleado.',
-          );
+          this.formError = this.getApiErrorMessage(error, 'No se pudo actualizar el empleado.');
           this.saving = false;
           this.cdr.detectChanges();
         });
@@ -315,12 +418,12 @@ export class Employees implements OnInit {
     const baseSalary = Number(this.employeeForm.base_salary || 0);
     const hourlyCost = Number(this.employeeForm.hourly_cost || 0);
 
-    if (baseSalary < 0) {
+    if (Number.isNaN(baseSalary) || baseSalary < 0) {
       this.formError = 'El sueldo base no puede ser negativo.';
       return false;
     }
 
-    if (hourlyCost < 0) {
+    if (Number.isNaN(hourlyCost) || hourlyCost < 0) {
       this.formError = 'El costo por hora no puede ser negativo.';
       return false;
     }
@@ -365,32 +468,52 @@ export class Employees implements OnInit {
     };
   }
 
-  private getEmptyForm(): EmployeeForm {
-    return {
-      first_name: '',
-      last_name: '',
+  /* =========================
+     SAVE EVENT
+  ========================= */
 
-      document_number: '',
-      phone: '',
-      email: '',
+  saveEvent(): void {
+    if (!this.selectedEmployee) {
+      this.formError = 'Seleccioná un empleado.';
+      return;
+    }
 
-      position: '',
-      area: 'general',
-      status: 'active',
-      contract_type: 'full_time',
+    if (!String(this.eventForm.title || '').trim()) {
+      this.formError = 'El título del evento es obligatorio.';
+      return;
+    }
 
-      hire_date: null,
-      termination_date: null,
+    this.saving = true;
 
-      base_salary: 0,
-      hourly_cost: 0,
-
-      emergency_contact_name: '',
-      emergency_contact_phone: '',
-
-      notes: '',
-      active: true,
+    const payload: EmployeeEventPayload = {
+      event_type: this.eventForm.event_type,
+      title: String(this.eventForm.title || '').trim(),
+      description: String(this.eventForm.description || '').trim(),
+      event_date: this.eventForm.event_date || this.getTodayValue(),
     };
+
+    this.employeesService.createEmployeeEvent(this.selectedEmployee.id, payload).subscribe({
+      next: () => {
+        this.zone.run(() => {
+          const selectedId = this.selectedEmployee?.id;
+          this.closeDrawer();
+
+          if (selectedId) {
+            this.loadEmployeeEvents(selectedId);
+          }
+
+          this.cdr.detectChanges();
+        });
+      },
+      error: (error: HttpErrorResponse) => {
+        this.zone.run(() => {
+          console.error(error);
+          this.formError = this.getApiErrorMessage(error, 'No se pudo crear el evento.');
+          this.saving = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
   }
 
   /* =========================
@@ -399,63 +522,28 @@ export class Employees implements OnInit {
 
   activateEmployee(employee: Employee): void {
     this.employeesService.activateEmployee(employee.id).subscribe({
-      next: () => {
-        this.zone.run(() => {
-          this.loadInitialData();
-          this.cdr.detectChanges();
-        });
-      },
-      error: (error: HttpErrorResponse) => {
-        this.zone.run(() => {
-          console.error(error);
-          this.error = 'No se pudo activar el empleado.';
-          this.cdr.detectChanges();
-        });
-      },
+      next: (updated: Employee) => this.afterEmployeeAction(updated),
+      error: (error: HttpErrorResponse) => this.handleActionError(error, 'No se pudo activar el empleado.'),
     });
   }
 
   deactivateEmployee(employee: Employee): void {
-    const confirmed = window.confirm(
-      `¿Desactivar a ${employee.display_name}?`,
-    );
+    const confirmed = window.confirm(`¿Desactivar a ${employee.display_name}?`);
 
     if (!confirmed) {
       return;
     }
 
     this.employeesService.deactivateEmployee(employee.id).subscribe({
-      next: () => {
-        this.zone.run(() => {
-          this.loadInitialData();
-          this.cdr.detectChanges();
-        });
-      },
-      error: (error: HttpErrorResponse) => {
-        this.zone.run(() => {
-          console.error(error);
-          this.error = 'No se pudo desactivar el empleado.';
-          this.cdr.detectChanges();
-        });
-      },
+      next: (updated: Employee) => this.afterEmployeeAction(updated),
+      error: (error: HttpErrorResponse) => this.handleActionError(error, 'No se pudo desactivar el empleado.'),
     });
   }
 
   markOnLeave(employee: Employee): void {
     this.employeesService.markOnLeave(employee.id).subscribe({
-      next: () => {
-        this.zone.run(() => {
-          this.loadInitialData();
-          this.cdr.detectChanges();
-        });
-      },
-      error: (error: HttpErrorResponse) => {
-        this.zone.run(() => {
-          console.error(error);
-          this.error = 'No se pudo marcar la licencia.';
-          this.cdr.detectChanges();
-        });
-      },
+      next: (updated: Employee) => this.afterEmployeeAction(updated),
+      error: (error: HttpErrorResponse) => this.handleActionError(error, 'No se pudo marcar la licencia.'),
     });
   }
 
@@ -469,23 +557,41 @@ export class Employees implements OnInit {
       return;
     }
 
-    this.employeesService.markResigned(
-      employee.id,
-      terminationDate || null,
-    ).subscribe({
-      next: () => {
-        this.zone.run(() => {
-          this.loadInitialData();
-          this.cdr.detectChanges();
-        });
-      },
-      error: (error: HttpErrorResponse) => {
-        this.zone.run(() => {
-          console.error(error);
-          this.error = 'No se pudo marcar la renuncia.';
-          this.cdr.detectChanges();
-        });
-      },
+    this.employeesService.markResigned(employee.id, terminationDate || null).subscribe({
+      next: (updated: Employee) => this.afterEmployeeAction(updated),
+      error: (error: HttpErrorResponse) => this.handleActionError(error, 'No se pudo marcar la renuncia.'),
+    });
+  }
+
+  markFired(employee: Employee): void {
+    const terminationDate = window.prompt(
+      `Fecha de egreso de ${employee.display_name} en formato YYYY-MM-DD. Podés dejarlo vacío.`,
+      this.getTodayValue(),
+    );
+
+    if (terminationDate === null) {
+      return;
+    }
+
+    this.employeesService.markFired(employee.id, terminationDate || null).subscribe({
+      next: (updated: Employee) => this.afterEmployeeAction(updated),
+      error: (error: HttpErrorResponse) => this.handleActionError(error, 'No se pudo marcar el despido.'),
+    });
+  }
+
+  private afterEmployeeAction(updated: Employee): void {
+    this.zone.run(() => {
+      this.selectedEmployee = updated;
+      this.loadInitialData();
+      this.cdr.detectChanges();
+    });
+  }
+
+  private handleActionError(error: HttpErrorResponse, message: string): void {
+    this.zone.run(() => {
+      console.error(error);
+      this.error = message;
+      this.cdr.detectChanges();
     });
   }
 
@@ -493,16 +599,12 @@ export class Employees implements OnInit {
      GETTERS
   ========================= */
 
-  get activeEmployees(): Employee[] {
-    return this.employees.filter(
-      (employee: Employee) => employee.is_active_employee,
-    );
+  get activeEmployeesCount(): number {
+    return this.summary.active || 0;
   }
 
-  get inactiveEmployees(): Employee[] {
-    return this.employees.filter(
-      (employee: Employee) => !employee.is_active_employee,
-    );
+  get inactiveEmployeesCount(): number {
+    return this.summary.inactive + this.summary.fired + this.summary.resigned;
   }
 
   get monthlyPayrollNumber(): number {
@@ -510,11 +612,11 @@ export class Employees implements OnInit {
   }
 
   get averageSalary(): number {
-    if (!this.summary.active) {
-      return 0;
-    }
+    return Number(this.summary.average_salary || 0);
+  }
 
-    return this.monthlyPayrollNumber / this.summary.active;
+  get selectedEventsPreview(): EmployeeEvent[] {
+    return this.selectedEmployeeEvents.slice(0, 6);
   }
 
   /* =========================
@@ -522,42 +624,19 @@ export class Employees implements OnInit {
   ========================= */
 
   getStatusLabel(status: EmployeeStatus): string {
-    const labels: Record<EmployeeStatus, string> = {
-      active: 'Activo',
-      inactive: 'Inactivo',
-      on_leave: 'Licencia',
-      fired: 'Despedido',
-      resigned: 'Renunció',
-    };
-
-    return labels[status];
+    return this.options.statuses.find((item) => item.value === status)?.label || status;
   }
 
   getAreaLabel(area: EmployeeArea): string {
-    const labels: Record<EmployeeArea, string> = {
-      production: 'Producción',
-      admin: 'Administración',
-      commercial: 'Comercial',
-      finance: 'Finanzas',
-      logistics: 'Logística',
-      maintenance: 'Mantenimiento',
-      general: 'General',
-    };
-
-    return labels[area];
+    return this.options.areas.find((item) => item.value === area)?.label || area;
   }
 
   getContractTypeLabel(contractType: EmployeeContractType): string {
-    const labels: Record<EmployeeContractType, string> = {
-      full_time: 'Tiempo completo',
-      part_time: 'Medio tiempo',
-      hourly: 'Por hora',
-      temporary: 'Temporal',
-      contractor: 'Contratista',
-      other: 'Otro',
-    };
+    return this.options.contract_types.find((item) => item.value === contractType)?.label || contractType;
+  }
 
-    return labels[contractType];
+  getEventTypeLabel(eventType: EmployeeEventType): string {
+    return this.options.event_types.find((item) => item.value === eventType)?.label || eventType;
   }
 
   getStatusClass(status: EmployeeStatus): string {
@@ -568,10 +647,11 @@ export class Employees implements OnInit {
     return `area-${area}`;
   }
 
-  getInitials(employee: Employee): string {
+  getInitials(employee: Employee | null): string {
+    if (!employee) return 'E';
+
     const first = employee.first_name?.charAt(0) || '';
     const last = employee.last_name?.charAt(0) || '';
-
     const initials = `${first}${last}`.trim();
 
     return initials || 'E';
@@ -613,6 +693,10 @@ export class Employees implements OnInit {
     return employee.id;
   }
 
+  trackEvent(index: number, event: EmployeeEvent): number {
+    return event.id;
+  }
+
   /* =========================
      HELPERS
   ========================= */
@@ -623,16 +707,55 @@ export class Employees implements OnInit {
       active: 0,
       inactive: 0,
       on_leave: 0,
+      fired: 0,
+      resigned: 0,
       monthly_payroll: '0',
       hourly_cost_total: '0',
+      average_salary: '0',
       by_area: [],
       by_status: [],
     };
   }
 
+  private getEmptyForm(): EmployeeForm {
+    return {
+      first_name: '',
+      last_name: '',
+
+      document_number: '',
+      phone: '',
+      email: '',
+
+      position: '',
+      area: 'general',
+      status: 'active',
+      contract_type: 'full_time',
+
+      hire_date: null,
+      termination_date: null,
+
+      base_salary: 0,
+      hourly_cost: 0,
+
+      emergency_contact_name: '',
+      emergency_contact_phone: '',
+
+      notes: '',
+      active: true,
+    };
+  }
+
+  private getEmptyEventForm(): EventForm {
+    return {
+      event_type: 'note',
+      title: '',
+      description: '',
+      event_date: this.getTodayValue(),
+    };
+  }
+
   private getTodayValue(): string {
     const date = new Date();
-
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -640,10 +763,7 @@ export class Employees implements OnInit {
     return `${year}-${month}-${day}`;
   }
 
-  private getApiErrorMessage(
-    error: HttpErrorResponse,
-    fallback: string,
-  ): string {
+  private getApiErrorMessage(error: HttpErrorResponse, fallback: string): string {
     if (typeof error.error === 'string') {
       return error.error;
     }
@@ -665,5 +785,46 @@ export class Employees implements OnInit {
     }
 
     return fallback;
+  }
+
+  private getFallbackOptions(): EmployeeOptions {
+    return {
+      statuses: [
+        { value: 'active', label: 'Activo' },
+        { value: 'inactive', label: 'Inactivo' },
+        { value: 'on_leave', label: 'Licencia' },
+        { value: 'fired', label: 'Despedido' },
+        { value: 'resigned', label: 'Renunció' },
+      ],
+      areas: [
+        { value: 'production', label: 'Producción' },
+        { value: 'admin', label: 'Administración' },
+        { value: 'commercial', label: 'Comercial' },
+        { value: 'finance', label: 'Finanzas' },
+        { value: 'logistics', label: 'Logística' },
+        { value: 'maintenance', label: 'Mantenimiento' },
+        { value: 'general', label: 'General' },
+      ],
+      contract_types: [
+        { value: 'full_time', label: 'Tiempo completo' },
+        { value: 'part_time', label: 'Medio tiempo' },
+        { value: 'hourly', label: 'Por hora' },
+        { value: 'temporary', label: 'Temporal' },
+        { value: 'contractor', label: 'Contratista' },
+        { value: 'other', label: 'Otro' },
+      ],
+      event_types: [
+        { value: 'note', label: 'Nota' },
+        { value: 'created', label: 'Alta' },
+        { value: 'status_change', label: 'Cambio de estado' },
+        { value: 'area_change', label: 'Cambio de área' },
+        { value: 'salary_change', label: 'Ajuste de sueldo' },
+        { value: 'training', label: 'Capacitación' },
+        { value: 'incident', label: 'Incidente' },
+        { value: 'leave', label: 'Licencia' },
+        { value: 'termination', label: 'Egreso' },
+        { value: 'other', label: 'Otro' },
+      ],
+    };
   }
 }

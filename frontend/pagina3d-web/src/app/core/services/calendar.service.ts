@@ -2,6 +2,8 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 
+import { environment } from '../../../environments/environment';
+
 export type CalendarEventType =
   | 'order_delivery'
   | 'production'
@@ -43,6 +45,12 @@ export type CalendarRecurrenceType =
   | 'monthly'
   | 'yearly';
 
+export type CalendarPriority =
+  | 'low'
+  | 'normal'
+  | 'high'
+  | 'urgent';
+
 export interface CalendarEvent {
   id: string;
   event_id?: number;
@@ -64,7 +72,7 @@ export interface CalendarEvent {
   end_time?: string | null;
 
   amount?: number;
-  priority?: string;
+  priority?: CalendarPriority | string;
   is_recurring?: boolean;
 }
 
@@ -75,8 +83,12 @@ export interface CalendarBackendEvent {
   description: string;
 
   event_type: CalendarEventType;
+  event_type_label?: string;
   status: CalendarEventStatus;
+  status_label?: string;
+  effective_status?: CalendarEventStatus;
   area: CalendarEventArea;
+  area_label?: string;
 
   source: CalendarEventSource;
   source_id: number | null;
@@ -88,7 +100,7 @@ export interface CalendarBackendEvent {
   end_time: string | null;
 
   amount: string;
-  priority: string;
+  priority: CalendarPriority;
 
   recurrence_type: CalendarRecurrenceType;
   recurrence_interval: number;
@@ -123,7 +135,7 @@ export interface CalendarOccurrenceSource {
   end_time: string | null;
 
   amount: string;
-  priority: string;
+  priority: CalendarPriority;
   is_recurring: boolean;
 }
 
@@ -146,7 +158,7 @@ export interface CalendarEventCreatePayload {
   end_time?: string | null;
 
   amount?: number | string;
-  priority?: string;
+  priority?: CalendarPriority | string;
 
   recurrence_type?: CalendarRecurrenceType;
   recurrence_interval?: number;
@@ -163,6 +175,29 @@ export interface CalendarOccurrenceFilters {
   area?: CalendarEventArea | '';
   source?: CalendarEventSource | '';
   search?: string;
+}
+
+export interface CalendarOptionItem {
+  value: string;
+  label: string;
+}
+
+export interface CalendarOptions {
+  event_types: CalendarOptionItem[];
+  statuses: CalendarOptionItem[];
+  sources: CalendarOptionItem[];
+  areas: CalendarOptionItem[];
+  recurrence_types: CalendarOptionItem[];
+  priorities: CalendarOptionItem[];
+}
+
+export interface CalendarSummary {
+  total: number;
+  overdue: number;
+  completed: number;
+  pending: number;
+  by_type: { event_type: CalendarEventType; count: number }[];
+  by_area: { area: CalendarEventArea; count: number }[];
 }
 
 export interface OrderCalendarSource {
@@ -215,14 +250,10 @@ type ListResponse<T> =
   providedIn: 'root',
 })
 export class CalendarService {
-  private readonly apiUrl = 'http://127.0.0.1:8000/api';
-  private readonly calendarUrl = 'http://127.0.0.1:8000/api/calendar';
+  private readonly apiUrl = environment.apiUrl;
+  private readonly calendarUrl = `${environment.apiUrl}/calendar`;
 
   constructor(private http: HttpClient) {}
-
-  /* =========================
-     BACKEND CALENDAR EVENTS
-  ========================= */
 
   getEvents(): Observable<CalendarBackendEvent[]> {
     return this.http
@@ -232,9 +263,11 @@ export class CalendarService {
       );
   }
 
-  getOccurrences(
-    filters?: CalendarOccurrenceFilters,
-  ): Observable<CalendarOccurrenceSource[]> {
+  getEvent(id: number): Observable<CalendarBackendEvent> {
+    return this.http.get<CalendarBackendEvent>(`${this.calendarUrl}/events/${id}/`);
+  }
+
+  getOccurrences(filters?: CalendarOccurrenceFilters): Observable<CalendarOccurrenceSource[]> {
     let params = new HttpParams();
 
     if (filters?.start_date) {
@@ -271,19 +304,32 @@ export class CalendarService {
     );
   }
 
-  createEvent(
-    payload: CalendarEventCreatePayload,
-  ): Observable<CalendarBackendEvent> {
+  getSummary(filters?: CalendarOccurrenceFilters): Observable<CalendarSummary> {
+    let params = new HttpParams();
+
+    if (filters?.start_date) {
+      params = params.set('start_date', filters.start_date);
+    }
+
+    if (filters?.end_date) {
+      params = params.set('end_date', filters.end_date);
+    }
+
+    return this.http.get<CalendarSummary>(`${this.calendarUrl}/events/summary/`, { params });
+  }
+
+  getOptions(): Observable<CalendarOptions> {
+    return this.http.get<CalendarOptions>(`${this.calendarUrl}/events/options/`);
+  }
+
+  createEvent(payload: CalendarEventCreatePayload): Observable<CalendarBackendEvent> {
     return this.http.post<CalendarBackendEvent>(
       `${this.calendarUrl}/events/`,
       payload,
     );
   }
 
-  updateEvent(
-    id: number,
-    payload: Partial<CalendarEventCreatePayload>,
-  ): Observable<CalendarBackendEvent> {
+  updateEvent(id: number, payload: Partial<CalendarEventCreatePayload>): Observable<CalendarBackendEvent> {
     return this.http.patch<CalendarBackendEvent>(
       `${this.calendarUrl}/events/${id}/`,
       payload,
@@ -310,10 +356,6 @@ export class CalendarService {
       {},
     );
   }
-
-  /* =========================
-     AUTOMATIC SOURCES
-  ========================= */
 
   getOrders(): Observable<OrderCalendarSource[]> {
     return this.http

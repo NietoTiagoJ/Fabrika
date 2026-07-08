@@ -8,7 +8,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { forkJoin, Observable, of } from 'rxjs';
+import { forkJoin, Observable } from 'rxjs';
 
 import {
   ProductionService,
@@ -22,6 +22,7 @@ import {
   ApiListResponse,
   ProductionMaterialAvailability,
   ProductionMaterialAvailabilityItem,
+  SaveQueuePlanningResponse,
 } from '../../core/services/production';
 
 import {
@@ -318,6 +319,122 @@ export class Production implements OnInit {
     return queues.find((queue: ProductionQueue) => queue.id === job.queue) || null;
   }
 
+  private applyPlanningResponse(response: SaveQueuePlanningResponse): void {
+    const queue = response.queue;
+    const selectedJobId = this.selectedJob?.id ?? null;
+
+    this.replaceQueueInState(queue);
+    this.selectedMaterialAvailability = response.material_availability;
+    this.materialAvailabilityLoading = false;
+
+    this.jobs = this.buildJobs(this.jobs, this.queues);
+
+    if (selectedJobId) {
+      this.selectedJob =
+        this.jobs.find((job: ProductionJob) => job.id === selectedJobId) ||
+        this.selectedJob;
+    }
+
+    if (this.selectedJob) {
+      this.syncPlanningForm(this.selectedJob);
+    }
+
+    this.cdr.detectChanges();
+  }
+
+  private refreshSelectedQueueState(
+    queueId: number,
+    callback?: () => void,
+  ): void {
+    forkJoin({
+      queue: this.productionService.getQueue(queueId),
+      availability: this.productionService.getQueueMaterialAvailability(queueId),
+    }).subscribe({
+      next: ({ queue, availability }) => {
+        this.zone.run(() => {
+          const selectedJobId = this.selectedJob?.id ?? null;
+
+          this.replaceQueueInState(queue);
+          this.selectedMaterialAvailability = availability;
+          this.materialAvailabilityLoading = false;
+          this.jobs = this.buildJobs(this.jobs, this.queues);
+
+          if (selectedJobId) {
+            this.selectedJob = this.jobs.find((job: ProductionJob) => job.id === selectedJobId) || this.selectedJob;
+          }
+
+          if (this.selectedJob) {
+            this.syncPlanningForm(this.selectedJob);
+          }
+
+          this.cdr.detectChanges();
+
+          if (callback) {
+            callback();
+          }
+        });
+      },
+      error: () => {
+        this.zone.run(() => {
+          this.materialAvailabilityLoading = false;
+          this.refreshSelectedMaterialAvailability(true);
+          this.cdr.detectChanges();
+
+          if (callback) {
+            callback();
+          }
+        });
+      },
+    });
+  }
+
+  private replaceQueueInState(queue: ProductionQueue): void {
+    const queueIndex = this.queues.findIndex((item: ProductionQueue) => item.id === queue.id);
+
+    if (queueIndex >= 0) {
+      this.queues[queueIndex] = queue;
+    } else {
+      this.queues.unshift(queue);
+    }
+
+    const queueJobIds = new Set<number>(
+      (queue.jobs || []).map((job: ProductionJob) => job.id),
+    );
+
+    this.reservations = [
+      ...this.reservations.filter((reservation: ProductionReservation) => {
+        return reservation.queue !== queue.id && !queueJobIds.has(reservation.job);
+      }),
+      ...(queue.material_reservations || []),
+    ];
+
+    this.consumptions = [
+      ...this.consumptions.filter((consumption: ProductionConsumption) => {
+        return consumption.queue !== queue.id && !queueJobIds.has(consumption.job || 0);
+      }),
+      ...(queue.consumptions || []),
+    ];
+
+    this.failures = [
+      ...this.failures.filter((failure: ProductionFailure) => {
+        return failure.queue !== queue.id && !queueJobIds.has(failure.job || 0);
+      }),
+      ...(queue.failures || []),
+    ];
+
+    this.qualityChecks = [
+      ...this.qualityChecks.filter((check: QualityCheck) => check.queue !== queue.id),
+      ...(queue.quality_checks || []),
+    ];
+
+    this.events = [
+      ...this.events.filter((event: ProductionEvent) => {
+        return event.queue !== queue.id && !queueJobIds.has(event.job || 0);
+      }),
+      ...(queue.events || []),
+    ];
+  }
+
   /* =========================
      NAVIGATION
   ========================= */
@@ -555,6 +672,10 @@ export class Production implements OnInit {
   }
 
   getMaterialAvailabilitySummary(): string {
+    if (this.isPlanningAvailabilityMode()) {
+      return this.getPlanningMaterialAvailabilitySummary();
+    }
+
     const availability = this.getSelectedMaterialAvailability();
 
     if (!availability) {
@@ -592,6 +713,200 @@ export class Production implements OnInit {
 
     return `Requiere ${required} ${unit} · Disponible ${available} ${unit} · Faltan ${missing} ${unit}`;
   }  
+
+
+  onPlanningMaterialChanged(): void {
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    if (queue?.status === 'pending') {
+      this.selectedMaterialAvailability = null;
+    }
+
+    this.cdr.detectChanges();
+  }
+
+  onPlanningQuantityChanged(): void {
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    if (queue?.status === 'pending') {
+      this.selectedMaterialAvailability = null;
+    }
+
+    this.cdr.detectChanges();
+  }
+
+  getSelectedPlanningMaterial(): Material | null {
+    if (!this.planningForm.materialId) {
+      return null;
+    }
+
+    return this.materials.find((material: Material) => material.id === this.planningForm.materialId) || null;
+  }
+
+  isPlanningAvailabilityMode(): boolean {
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    return queue?.status === 'pending' && !!this.getSelectedPlanningMaterial();
+  }
+
+  getMaterialUnit(material: Material | null | undefined): string {
+    if (!material) {
+      return 'u.';
+    }
+
+    return String(
+      (material as any).unit ||
+      (material as any).unit_name ||
+      (material as any).measure_unit ||
+      'g',
+    );
+  }
+
+  getMaterialAvailableQuantity(material: Material | null | undefined): number {
+    if (!material) {
+      return 0;
+    }
+
+    const materialAny = material as any;
+
+    const explicitAvailable = this.toNumber(
+      materialAny.available_quantity ??
+      materialAny.available_stock ??
+      materialAny.stock_available_quantity ??
+      materialAny.available,
+    );
+
+    if (explicitAvailable > 0) {
+      return explicitAvailable;
+    }
+
+    const currentQuantity = this.toNumber(
+      materialAny.current_quantity ??
+      materialAny.stock ??
+      materialAny.quantity ??
+      materialAny.current_stock,
+    );
+
+    const reservedQuantity = this.toNumber(
+      materialAny.reserved_quantity ??
+      materialAny.stock_reserved ??
+      materialAny.reserved_stock,
+    );
+
+    return Math.max(0, currentQuantity - reservedQuantity);
+  }
+
+  getMaterialCurrentQuantity(material: Material | null | undefined): number {
+    if (!material) {
+      return 0;
+    }
+
+    const materialAny = material as any;
+
+    return this.toNumber(
+      materialAny.current_quantity ??
+      materialAny.stock ??
+      materialAny.quantity ??
+      materialAny.current_stock ??
+      this.getMaterialAvailableQuantity(material),
+    );
+  }
+
+  getMaterialReservedQuantity(material: Material | null | undefined): number {
+    if (!material) {
+      return 0;
+    }
+
+    const materialAny = material as any;
+
+    return this.toNumber(
+      materialAny.reserved_quantity ??
+      materialAny.stock_reserved ??
+      materialAny.reserved_stock,
+    );
+  }
+
+  getPlanningRequiredQuantity(): number {
+    return this.toNumber(this.planningForm.reservedQuantity || 0);
+  }
+
+  canMaterialCoverPlanning(material: Material | null | undefined): boolean {
+    if (!material) {
+      return false;
+    }
+
+    const requiredQuantity = this.getPlanningRequiredQuantity();
+
+    if (requiredQuantity <= 0) {
+      return false;
+    }
+
+    return this.getMaterialAvailableQuantity(material) >= requiredQuantity;
+  }
+
+  getMaterialAvailabilityDot(material: Material): string {
+    return this.canMaterialCoverPlanning(material) ? '🟢' : '🔴';
+  }
+
+  getMaterialOptionLabel(material: Material): string {
+    const available = this.number(this.getMaterialAvailableQuantity(material));
+    const unit = this.getMaterialUnit(material);
+    const sku = (material as any).sku ? ` · ${(material as any).sku}` : '';
+
+    return `${this.getMaterialAvailabilityDot(material)} ${material.name}${sku} · disp. ${available} ${unit}`;
+  }
+
+  getPlanningMaterialAvailabilityClass(material: Material | null): string {
+    return this.canMaterialCoverPlanning(material) ? 'material-ok' : 'material-missing';
+  }
+
+  getPlanningMaterialAvailabilityStatusLabel(material: Material | null): string {
+    if (!material) {
+      return 'Sin material';
+    }
+
+    return this.canMaterialCoverPlanning(material) ? 'Alcanza' : 'No alcanza';
+  }
+
+  getPlanningMaterialAvailabilitySummary(): string {
+    const material = this.getSelectedPlanningMaterial();
+
+    if (!material) {
+      return 'Seleccioná un material para consultar disponibilidad.';
+    }
+
+    const required = this.getPlanningRequiredQuantity();
+    const available = this.getMaterialAvailableQuantity(material);
+    const unit = this.getMaterialUnit(material);
+
+    if (required <= 0) {
+      return 'Ingresá una cantidad reservada mayor a cero.';
+    }
+
+    if (available >= required) {
+      return `Este material alcanza: requiere ${this.number(required)} ${unit} y hay ${this.number(available)} ${unit} disponibles.`;
+    }
+
+    return `No alcanza: requiere ${this.number(required)} ${unit}, hay ${this.number(available)} ${unit} disponibles y faltan ${this.number(required - available)} ${unit}.`;
+  }
+
+  getPlanningMaterialAvailabilityDetail(material: Material | null): string {
+    if (!material) {
+      return 'Sin material seleccionado.';
+    }
+
+    const required = this.getPlanningRequiredQuantity();
+    const available = this.getMaterialAvailableQuantity(material);
+    const current = this.getMaterialCurrentQuantity(material);
+    const reserved = this.getMaterialReservedQuantity(material);
+    const unit = this.getMaterialUnit(material);
+
+    return `Requiere ${this.number(required)} ${unit} · Disponible ${this.number(available)} ${unit} · Stock ${this.number(current)} ${unit} · Reservado ${this.number(reserved)} ${unit}`;
+  }
+
+  getSelectedPlanningMaterialAvailabilityStatusLabel(): string {
+    return this.getPlanningMaterialAvailabilityStatusLabel(this.getSelectedPlanningMaterial());
+  }
   private syncPlanningForm(job: ProductionJob | null): void {
     const existingReservation = job ? this.getJobReservations(job)[0] || null : null;
 
@@ -604,80 +919,121 @@ export class Production implements OnInit {
     };
   }
 
-  savePlanningDraft(callback?: () => void): void {
+  savePlanningDraft(): void {
+    this.persistPlanningDraft(false);
+  }
+
+  confirmPlanning(): void {
+    this.persistPlanningDraft(true);
+  }
+
+  private persistPlanningDraft(confirmAfterSave: boolean): void {
     if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    const selectedQueue = this.getSelectedQueue(this.selectedJob);
+
+    if (!selectedQueue?.id) {
+      this.error = 'No se encontró la producción asociada.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (selectedQueue.status !== 'pending') {
+      this.error = 'Solo se puede editar o confirmar planificación desde una producción pendiente.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (!this.planningForm.printerId) {
+      this.error = confirmAfterSave
+        ? 'Asigná una impresora antes de confirmar la planificación.'
+        : 'Asigná una impresora antes de guardar la planificación.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (!this.planningForm.materialId) {
+      this.error = confirmAfterSave
+        ? 'Seleccioná un material antes de confirmar la planificación.'
+        : 'Seleccioná un material antes de guardar la planificación.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (this.toNumber(this.planningForm.reservedQuantity) <= 0) {
+      this.error = 'La cantidad reservada debe ser mayor a cero.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (this.toNumber(this.planningForm.estimatedMinutes) <= 0) {
+      this.error = 'Cargá un tiempo estimado mayor a cero.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const selectedMaterial = this.getSelectedPlanningMaterial();
+
+    if (!selectedMaterial) {
+      this.error = 'El material seleccionado no está disponible en la lista.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (!this.canMaterialCoverPlanning(selectedMaterial)) {
+      this.error = this.getPlanningMaterialAvailabilitySummary();
+      this.cdr.detectChanges();
       return;
     }
 
     this.saving = true;
     this.error = '';
     this.successMessage = '';
+    this.materialAvailabilityLoading = true;
 
-    const selectedQueue = this.getSelectedQueue(this.selectedJob);
-    const existingReservation = this.getJobReservations(this.selectedJob)[0] || null;
-    const jobUpdate$ = this.productionService.updateJob(this.selectedJob.id, {
+    this.productionService.saveQueuePlanning(selectedQueue.id, {
+      job_id: this.selectedJob.id,
       printer: this.planningForm.printerId,
-      estimated_minutes: this.planningForm.estimatedMinutes,
-      estimated_print_minutes: this.planningForm.estimatedMinutes,
+      inventory: this.planningForm.materialId,
+      estimated_minutes: this.toNumber(this.planningForm.estimatedMinutes),
+      reserved_quantity: this.toNumber(this.planningForm.reservedQuantity),
       notes: this.planningForm.notes,
-    });
-
-    const reservationPayload: Partial<ProductionReservation> = {
-      queue: selectedQueue?.id ?? null,
-      job: this.selectedJob.id,
-      inventory: this.planningForm.materialId ?? undefined,
-      source: 'manual',
-      reserved_quantity: this.toNumber(this.planningForm.reservedQuantity || 1).toString(),
-      estimated_quantity: this.toNumber(this.planningForm.reservedQuantity || 1).toString(),
-      notes: this.planningForm.notes,
-    };
-
-    const reservationRequest$ = this.planningForm.materialId
-      ? (
-          existingReservation
-            ? this.productionService.updateReservation(existingReservation.id, reservationPayload)
-            : this.productionService.createReservation(reservationPayload)
-        )
-      : of(null);
-
-    forkJoin([jobUpdate$, reservationRequest$]).subscribe({
-      next: () => {
+      confirm: confirmAfterSave,
+    }).subscribe({
+      next: (response: SaveQueuePlanningResponse) => {
         this.zone.run(() => {
-          this.successMessage = 'Planificación guardada.';
-          this.saving = false;
-          this.loadProduction();
+          this.successMessage = confirmAfterSave
+            ? 'Planificación confirmada.'
+            : 'Planificación guardada.';
 
-          if (callback) {
-            callback();
-          }
+          this.saving = false;
+          this.applyPlanningResponse(response);
         });
       },
       error: (error: any) => {
         this.zone.run(() => {
-          const detail = error?.error?.detail || 'No se pudo guardar la planificación.';
-          this.error = detail;
+          const blockers = Array.isArray(error?.error?.blockers)
+            ? ` (${error.error.blockers.join(', ')})`
+            : '';
+
+          const detail =
+            error?.error?.detail ||
+            'No se pudo guardar la planificación.';
+
+          const availability = error?.error?.material_availability || null;
+
+          if (availability) {
+            this.selectedMaterialAvailability = availability;
+          }
+
+          this.error = `${detail}${blockers}`;
           this.saving = false;
+          this.materialAvailabilityLoading = false;
           this.cdr.detectChanges();
         });
       },
-    });
-  }
-
-  confirmPlanning(): void {
-    const queue = this.getSelectedQueue(this.selectedJob);
-
-    if (!queue || this.saving) {
-      return;
-    }
-
-    if (!this.planningForm.materialId || this.toNumber(this.planningForm.reservedQuantity) <= 0) {
-      this.error = 'Seleccioná un material y cantidad antes de confirmar la planificación.';
-      this.cdr.detectChanges();
-      return;
-    }
-
-    this.savePlanningDraft(() => {
-      this.runQueueAction(queue, 'mark-planned');
     });
   }
 
@@ -750,6 +1106,213 @@ export class Production implements OnInit {
     });
   }
 
+
+  private isOpenReservation(reservation: ProductionReservation): boolean {
+    if (!reservation) {
+      return false;
+    }
+
+    if (reservation.inventory_movement) {
+      return false;
+    }
+
+    return ['active', 'partially_consumed'].includes(reservation.status) &&
+      this.getReservationRemainingQuantity(reservation) > 0;
+  }
+
+  private getReservationRemainingQuantity(reservation: ProductionReservation): number {
+    const explicitRemaining = this.toNumber(reservation.remaining_reserved_quantity);
+
+    if (explicitRemaining > 0) {
+      return explicitRemaining;
+    }
+
+    const reserved = this.toNumber(reservation.reserved_quantity);
+    const consumed = this.toNumber(reservation.consumed_quantity);
+    const released = this.toNumber(reservation.released_quantity);
+
+    return Math.max(0, reserved - consumed - released);
+  }
+
+  getSelectedQueueOpenReservations(job: ProductionJob | null = this.selectedJob): ProductionReservation[] {
+    if (!job) {
+      return [];
+    }
+
+    const queue = this.getSelectedQueue(job);
+    const queueReservations = queue?.material_reservations || [];
+    const jobReservations = this.getJobReservations(job);
+
+    const unique = new Map<number, ProductionReservation>();
+
+    for (const reservation of [...queueReservations, ...jobReservations]) {
+      if (!reservation?.id) {
+        continue;
+      }
+
+      unique.set(reservation.id, reservation);
+    }
+
+    return Array.from(unique.values()).filter((reservation: ProductionReservation) => {
+      return this.isOpenReservation(reservation) &&
+        this.getReservationRemainingQuantity(reservation) > 0;
+    });
+  }
+
+  hasSelectedOpenMaterialReservations(job: ProductionJob | null = this.selectedJob): boolean {
+    return this.getSelectedQueueOpenReservations(job).length > 0;
+  }
+
+  consumeSelectedReservedMaterials(): void {
+    if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    if (!queue?.id) {
+      this.error = 'No se encontró la producción asociada.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const openReservations = this.getSelectedQueueOpenReservations(this.selectedJob);
+
+    if (openReservations.length === 0) {
+      this.error = 'No hay materiales reservados pendientes de consumo.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const confirmed = confirm(
+      '¿Consumir el material reservado? Esto va a descontar el plástico del inventario y dejar las reservas cerradas.',
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    const requests = openReservations.map((reservation: ProductionReservation) => {
+      const remainingQuantity = this.getReservationRemainingQuantity(reservation);
+
+      return this.productionService.closeJobMaterials(reservation.job, {
+        reservation_id: reservation.id,
+        consumed_quantity: remainingQuantity,
+        released_quantity: 0,
+        waste_quantity: 0,
+        notes: 'Consumo registrado desde producción.',
+      });
+    });
+
+    this.saving = true;
+    this.error = '';
+    this.successMessage = '';
+
+    forkJoin(requests).subscribe({
+      next: () => {
+        this.zone.run(() => {
+          this.successMessage = 'Materiales consumidos correctamente.';
+          this.saving = false;
+          this.materialAvailabilityLoading = true;
+          this.refreshSelectedQueueState(queue.id);
+        });
+      },
+      error: (error: any) => {
+        this.zone.run(() => {
+          const detail =
+            error?.error?.detail ||
+            'No se pudieron consumir los materiales reservados.';
+
+          const queue = this.getSelectedQueue(this.selectedJob);
+
+          if (detail.includes('movimiento de inventario')) {
+            this.successMessage = 'El material ya estaba consumido. Refrescando producción.';
+            this.error = '';
+
+            if (queue?.id) {
+              this.refreshSelectedQueueState(queue.id);
+            } else {
+              this.loadProduction();
+            }
+
+            this.saving = false;
+            this.cdr.detectChanges();
+            return;
+          }
+
+          this.error = detail;
+          this.saving = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
+  }
+
+  canReturnToPlanning(job: ProductionJob | null = this.selectedJob): boolean {
+    const queue = this.getSelectedQueue(job);
+
+    if (!queue) {
+      return false;
+    }
+
+    return ['planned', 'materials_reserved'].includes(queue.status);
+  }
+
+  returnSelectedToPlanning(): void {
+    if (!this.selectedJob || this.saving) {
+      return;
+    }
+
+    const queue = this.getSelectedQueue(this.selectedJob);
+
+    if (!queue?.id) {
+      this.error = 'No se encontró la producción seleccionada.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (!this.canReturnToPlanning(this.selectedJob)) {
+      this.error = 'Esta producción no puede volver a planificación desde su estado actual.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const confirmReturn = confirm(
+      '¿Volver esta producción a planificación? No consume material. Sirve para corregir impresora, material, cantidad o tiempo.',
+    );
+
+    if (!confirmReturn) {
+      return;
+    }
+
+    this.saving = true;
+    this.error = '';
+    this.successMessage = '';
+
+    this.productionService.updateQueue(queue.id, {
+      status: 'pending',
+    } as any).subscribe({
+      next: () => {
+        this.zone.run(() => {
+          this.successMessage = 'La producción volvió a planificación.';
+          this.saving = false;
+          this.materialAvailabilityLoading = true;
+          this.refreshSelectedQueueState(queue.id);
+        });
+      },
+      error: (error: any) => {
+        this.zone.run(() => {
+          this.error =
+            error?.error?.detail ||
+            'No se pudo volver la producción a planificación.';
+
+          this.saving = false;
+          this.cdr.detectChanges();
+        });
+      },
+    });
+  }
+
   canCloseSelectedProduction(job: ProductionJob | null = this.selectedJob): boolean {
     if (!job) {
       return false;
@@ -765,7 +1328,15 @@ export class Production implements OnInit {
       return false;
     }
 
-    return this.isQueueQualityApproved(queue, job);
+    if (!this.isQueueQualityApproved(queue, job)) {
+      return false;
+    }
+
+    if (this.hasSelectedOpenMaterialReservations(job)) {
+      return false;
+    }
+
+    return true;
   }
 
   getSelectedQueueAction(queue: ProductionQueue | null): { action: string; label: string; enabled: boolean } {
@@ -780,11 +1351,15 @@ export class Production implements OnInit {
 
     const enabled = (() => {
       if (nextAction === 'mark-planned') {
-        return (queue as any).can_confirm_planning ?? true;
+        return false;
       }
 
       if (nextAction === 'confirm-materials') {
-        if (availability && !availability.can_confirm) {
+        if (!availability) {
+          return false;
+        }
+
+        if (!availability.can_confirm) {
           return false;
         }
 
@@ -792,7 +1367,11 @@ export class Production implements OnInit {
       }
 
       if (nextAction === 'start') {
-        if (availability && !availability.can_confirm) {
+        if (!availability) {
+          return false;
+        }
+
+        if (!availability.can_confirm) {
           return false;
         }
 
@@ -800,7 +1379,8 @@ export class Production implements OnInit {
       }
 
       if (nextAction === 'close') {
-        return this.isQueueQualityApproved(queue, this.selectedJob);
+        return this.isQueueQualityApproved(queue, this.selectedJob) &&
+          !this.hasSelectedOpenMaterialReservations(this.selectedJob);
       }
 
       return true;
@@ -854,7 +1434,9 @@ export class Production implements OnInit {
     let request$: Observable<unknown>;
 
     if (action === 'mark-planned') {
-      request$ = this.productionService.markQueuePlanned(queue.id);
+      this.saving = false;
+      this.persistPlanningDraft(true);
+      return;
     } else if (action === 'confirm-materials') {
       request$ = this.productionService.confirmQueueMaterials(queue.id);
     } else if (action === 'start') {
@@ -883,7 +1465,8 @@ export class Production implements OnInit {
         this.zone.run(() => {
           this.successMessage = 'Acción de producción actualizada.';
           this.saving = false;
-          this.loadProduction();
+          this.materialAvailabilityLoading = true;
+          this.refreshSelectedQueueState(queue.id);
         });
       },
       error: (error: any) => {
@@ -927,15 +1510,20 @@ export class Production implements OnInit {
     }
 
     const actionInfo = this.getSelectedQueueAction(queue);
-    const canClose = this.isQueueQualityApproved(queue, this.selectedJob);
 
     if (actionInfo.action !== 'close' && !forceClose) {
       this.runQueueAction(queue, actionInfo.action, false);
       return;
     }
 
-    if (!canClose && !forceClose) {
+    if (!this.isQueueQualityApproved(queue, this.selectedJob) && !forceClose) {
       this.error = 'La calidad aprobada es obligatoria antes de cerrar la producción.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (this.hasSelectedOpenMaterialReservations(this.selectedJob) && !forceClose) {
+      this.error = 'Primero consumí los materiales reservados antes de cerrar la producción.';
       this.cdr.detectChanges();
       return;
     }
@@ -967,7 +1555,8 @@ export class Production implements OnInit {
             : 'Producción cerrada. El pedido quedó listo si no tiene más producción pendiente.';
 
           this.saving = false;
-          this.loadProduction();
+          this.materialAvailabilityLoading = true;
+          this.refreshSelectedQueueState(queue.id);
         });
       },
       error: (error: any) => {

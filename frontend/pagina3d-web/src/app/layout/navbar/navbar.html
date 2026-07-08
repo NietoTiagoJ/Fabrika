@@ -1,24 +1,41 @@
 <header class="navbar">
 
-  <div class="navbar-left">
+  <section class="navbar-left">
+    <div class="mobile-brand">
+      <div class="mobile-brand__icon">◇</div>
+      <strong>Pagina3D</strong>
+    </div>
 
-    <div class="search-box">
+    <form class="search-box" (ngSubmit)="globalSearch()">
       <span>⌕</span>
 
       <input
         type="text"
-        placeholder="Buscar pedido, cliente, presupuesto..."
+        name="global_search"
+        placeholder="Buscar pedido, cliente o presupuesto..."
+        [(ngModel)]="searchTerm"
       />
-    </div>
 
-  </div>
+      @if (searchTerm) {
+        <button
+          class="search-clear"
+          type="button"
+          aria-label="Limpiar búsqueda"
+          (click)="searchTerm = ''"
+        >
+          ×
+        </button>
+      }
+    </form>
+  </section>
 
-  <div class="navbar-right">
+  <section class="navbar-right">
 
     <button
       type="button"
-      class="icon-button"
+      class="icon-button mobile-search"
       aria-label="Buscar"
+      (click)="globalSearch()"
     >
       🔍
     </button>
@@ -27,6 +44,7 @@
       type="button"
       class="icon-button has-badge"
       aria-label="Notificaciones"
+      title="Notificaciones"
     >
       🔔
       <span>12</span>
@@ -34,22 +52,23 @@
 
     <button
       type="button"
-      class="icon-button has-badge"
-      aria-label="Mensajes"
+      class="date-button"
+      (click)="goToCalendar()"
     >
-      💬
-      <span>3</span>
+      <span>📅</span>
+      <strong>{{ todayLabel }}</strong>
     </button>
 
     <button
       type="button"
-      class="date-button"
+      class="company-pill"
+      (click)="goToSettings()"
+      title="Configuración"
     >
-      <span>📅</span>
-      <strong>Viernes, 24 de mayo</strong>
-      <small>⌄</small>
+      <span>{{ companyName }}</span>
+      <small>{{ userName }}</small>
     </button>
 
-  </div>
+  </section>
 
 </header>

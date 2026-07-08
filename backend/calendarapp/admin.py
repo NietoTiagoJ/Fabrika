@@ -9,39 +9,33 @@ class CalendarEventAdmin(admin.ModelAdmin):
         "title",
         "company",
         "event_type",
-        "area",
         "status",
+        "area",
         "source",
         "start_date",
         "start_time",
         "recurrence_type",
         "active",
     )
-
     list_filter = (
         "event_type",
-        "area",
         "status",
+        "area",
         "source",
         "recurrence_type",
         "active",
         "start_date",
     )
-
     search_fields = (
         "title",
         "subtitle",
         "description",
         "target_path",
     )
-
     readonly_fields = (
         "created_at",
         "updated_at",
-        "completed_at",
-        "cancelled_at",
     )
-
     fieldsets = (
         (
             "Empresa",
@@ -54,21 +48,21 @@ class CalendarEventAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Datos principales",
+            "Evento",
             {
                 "fields": (
                     "title",
                     "subtitle",
                     "description",
                     "event_type",
-                    "area",
                     "status",
+                    "area",
                     "priority",
                 )
             },
         ),
         (
-            "Origen / navegación",
+            "Origen",
             {
                 "fields": (
                     "source",
@@ -78,26 +72,19 @@ class CalendarEventAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Fecha y hora",
+            "Fechas y horarios",
             {
                 "fields": (
                     "start_date",
                     "end_date",
                     "start_time",
                     "end_time",
-                )
-            },
-        ),
-        (
-            "Importe",
-            {
-                "fields": (
                     "amount",
                 )
             },
         ),
         (
-            "Recurrencia",
+            "Repetición",
             {
                 "fields": (
                     "recurrence_type",
@@ -110,8 +97,6 @@ class CalendarEventAdmin(admin.ModelAdmin):
             "Auditoría",
             {
                 "fields": (
-                    "completed_at",
-                    "cancelled_at",
                     "created_at",
                     "updated_at",
                 )

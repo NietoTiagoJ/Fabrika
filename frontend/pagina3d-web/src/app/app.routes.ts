@@ -24,10 +24,7 @@ export const routes: Routes = [
     redirectTo: 'login',
     pathMatch: 'full',
   },
-  {
-    path: 'employees',
-    component: Employees,
-  },
+  
   {
     path: 'login',
     component: Login,
@@ -43,6 +40,11 @@ export const routes: Routes = [
       {
         path: 'orders',
         component: Orders,
+      },
+
+      {
+        path: 'employees',
+        component: Employees,
       },
       {
         path: 'quotes',

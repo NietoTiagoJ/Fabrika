@@ -13,6 +13,9 @@ export interface PaginatedResponse<T> {
 
 export type ApiListResponse<T> = T[] | PaginatedResponse<T>;
 
+export type OrderExtraType = 'shipping' | 'tax' | 'fee' | 'discount' | 'other' | string;
+export type OrderExtraCalculationType = 'fixed' | 'percentage' | string;
+
 export interface OrderItem {
   id: number;
   order: number;
@@ -38,9 +41,18 @@ export interface OrderItem {
   service_category?: string;
 
   file?: number | null;
+  file_url?: string;
   inventory?: number | null;
   inventory_name?: string;
   inventory_sku?: string;
+
+  image?: string;
+  image_url?: string;
+  main_image?: string;
+  main_image_url?: string;
+  thumbnail?: string;
+  thumbnail_url?: string;
+  preview_url?: string;
 
   quantity: string;
   unit_price: string;
@@ -69,6 +81,25 @@ export interface OrderItem {
   production_status?: string;
   production_progress?: number;
 
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface OrderExtra {
+  id: number;
+  order: number;
+  type: OrderExtraType;
+  name: string;
+  calculation_type: OrderExtraCalculationType;
+  percentage: string;
+  amount: string;
+  computed_amount?: string;
+  base_amount?: string;
+  active: boolean;
+  notes?: string;
+  created_by?: number | null;
+  created_by_username?: string;
+  idempotency_key?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -107,6 +138,12 @@ export interface OrderAttachment {
   uploaded_by?: number | null;
   uploaded_by_username?: string;
   uploaded_at: string;
+}
+
+export interface CreateOrderAttachmentPayload {
+  order: number;
+  file: File;
+  description?: string;
 }
 
 export interface OrderProductionSummary {
@@ -149,12 +186,21 @@ export interface Order {
 
   items_count: number;
   items: OrderItem[];
+  extras?: OrderExtra[];
   payments: OrderPayment[];
   status_history: OrderStatusHistory[];
   attachments: OrderAttachment[];
 
   estimated_cost?: string;
   real_cost?: string;
+  subtotal_amount?: string;
+  extras_total?: string;
+  shipping_total?: string;
+  tax_total?: string;
+  fee_total?: string;
+  discount_total?: string;
+  shipping_amount?: string;
+  tax_amount?: string;
   final_price: string;
   paid_amount: string;
   pending_amount: string;
@@ -236,6 +282,30 @@ export interface CreateOrderItemPayload {
   idempotency_key?: string | null;
 }
 
+export interface CreateOrderExtraPayload {
+  order: number;
+  type: OrderExtraType;
+  name: string;
+  calculation_type: OrderExtraCalculationType;
+  percentage?: string | number;
+  amount?: string | number;
+  active?: boolean;
+  notes?: string;
+  idempotency_key?: string | null;
+}
+
+export type UpdateOrderExtraPayload = Partial<Omit<CreateOrderExtraPayload, 'order'>> & {
+  order?: number;
+};
+
+export interface OrderExtraMutationResponse {
+  success: boolean;
+  idempotent?: boolean;
+  detail?: string;
+  extra?: OrderExtra;
+  order: Order;
+}
+
 export interface RegisterPaymentPayload {
   amount: string | number;
   payment_date?: string;
@@ -268,7 +338,7 @@ export class OrdersService {
     return this.http.post<Order>(this.apiUrl, payload);
   }
 
-  updateOrder(id: number, payload: Partial<CreateOrderPayload>): Observable<Order> {
+  updateOrder(id: number, payload: Partial<CreateOrderPayload> | Record<string, unknown>): Observable<Order> {
     return this.http.patch<Order>(`${this.apiUrl}${id}/`, payload);
   }
 
@@ -316,6 +386,35 @@ export class OrdersService {
 
   deleteItem(id: number): Observable<void> {
     return this.http.delete<void>(`${this.apiUrl}items/${id}/`);
+  }
+
+  uploadAttachment(payload: CreateOrderAttachmentPayload): Observable<OrderAttachment> {
+    const formData = new FormData();
+
+    formData.append('order', String(payload.order));
+    formData.append('file', payload.file);
+
+    if (payload.description) {
+      formData.append('description', payload.description);
+    }
+
+    return this.http.post<OrderAttachment>(`${this.apiUrl}attachments/`, formData);
+  }
+
+  deleteAttachment(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}attachments/${id}/`);
+  }
+
+  createExtra(payload: CreateOrderExtraPayload): Observable<OrderExtraMutationResponse> {
+    return this.http.post<OrderExtraMutationResponse>(`${this.apiUrl}extras/`, payload);
+  }
+
+  updateExtra(id: number, payload: UpdateOrderExtraPayload): Observable<OrderExtraMutationResponse> {
+    return this.http.patch<OrderExtraMutationResponse>(`${this.apiUrl}extras/${id}/`, payload);
+  }
+
+  deleteExtra(id: number): Observable<OrderExtraMutationResponse> {
+    return this.http.delete<OrderExtraMutationResponse>(`${this.apiUrl}extras/${id}/`);
   }
 
   private normalizeList<T>(value: ApiListResponse<T> | T[] | { results?: T[] } | null | undefined): T[] {

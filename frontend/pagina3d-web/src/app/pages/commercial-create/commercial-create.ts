@@ -2,9 +2,11 @@ import { Component, OnInit, ChangeDetectorRef, NgZone } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import { FormLayout } from '../../layout/form-layout/form-layout';
+import { environment } from '../../../environments/environment';
 
 import {
   ClientsService,
@@ -79,6 +81,8 @@ interface AttachedFile {
   name: string;
   size: number;
   type: string;
+  previewUrl?: string;
+  file?: File;
 }
 
 interface DocumentHistoryItem {
@@ -90,6 +94,41 @@ interface DocumentHistoryItem {
 interface SellerOption {
   id: number;
   name: string;
+}
+
+interface PaginatedResponse<T> {
+  count?: number;
+  next?: string | null;
+  previous?: string | null;
+  results: T[];
+}
+
+type ApiListResponse<T> = T[] | PaginatedResponse<T>;
+
+interface CatalogProduct {
+  id: number;
+  name?: string;
+  public_name?: string;
+  sku?: string;
+  base_sale_price?: string | number | null;
+  sale_price?: string | number | null;
+  ecommerce_price?: string | number | null;
+  display_price?: string | number | null;
+  estimated_cost?: string | number | null;
+  estimated_weight_g?: string | number | null;
+  estimated_time_h?: string | number | null;
+  estimated_print_time_h?: string | number | null;
+  print_time_h?: string | number | null;
+  active?: boolean;
+  made_to_order?: boolean;
+  requires_production?: boolean;
+  type?: string;
+  product_type?: string;
+  item_type?: string;
+  visible_in_ecommerce?: boolean;
+  main_image?: string | null;
+  image?: string | null;
+  thumbnail?: string | null;
 }
 
 @Component({
@@ -196,20 +235,7 @@ export class CommercialCreate implements OnInit {
 
   colors = this.fallbackColors;
 
-  catalogProducts = [
-    {
-      id: 1,
-      name: 'Busto personalizado',
-      sku: 'BUSTO-001',
-      suggestedPrice: 25000
-    },
-    {
-      id: 2,
-      name: 'Llavero personalizado',
-      sku: 'LLAV-001',
-      suggestedPrice: 3500
-    }
-  ];
+  catalogProducts: CatalogProduct[] = [];
 
   serviceOptions = [
     'Diseño 3D personalizado',
@@ -240,6 +266,7 @@ export class CommercialCreate implements OnInit {
     private materialsService: MaterialsService,
     private printersService: PrintersService,
     private quotesService: QuotesService,
+    private http: HttpClient,
     private route: ActivatedRoute,
     private location: Location,
     private zone: NgZone,
@@ -269,13 +296,15 @@ export class CommercialCreate implements OnInit {
     forkJoin({
       clients: this.clientsService.getClients(),
       materials: this.materialsService.getMaterials(),
-      printers: this.printersService.getPrinters()
+      printers: this.printersService.getPrinters(),
+      catalogProducts: this.loadCatalogProducts()
     }).subscribe({
-      next: ({ clients, materials, printers }) => {
+      next: ({ clients, materials, printers, catalogProducts }) => {
         this.zone.run(() => {
           this.clients = clients;
           this.dbMaterials = materials.filter((material: any) => material.active);
           this.printers = printers.filter((printer: any) => printer.active);
+          this.catalogProducts = this.normalizeList<CatalogProduct>(catalogProducts).filter((product: CatalogProduct) => product.active !== false);
 
           if (this.clients.length > 0 && !this.selectedClientId) {
             this.selectedClientId = this.clients[0].id;
@@ -305,6 +334,29 @@ export class CommercialCreate implements OnInit {
         });
       }
     });
+  }
+
+  private loadCatalogProducts() {
+    return this.http.get<ApiListResponse<CatalogProduct>>(
+      `${environment.apiUrl}/inventory/products/`
+    ).pipe(
+      catchError((error: unknown) => {
+        console.error('Error cargando productos de catálogo:', error);
+        return of([] as CatalogProduct[]);
+      })
+    );
+  }
+
+  private normalizeList<T>(value: ApiListResponse<T> | T[] | { results?: T[] } | null | undefined): T[] {
+    if (Array.isArray(value)) {
+      return value;
+    }
+
+    if (value?.results && Array.isArray(value.results)) {
+      return value.results;
+    }
+
+    return [];
   }
 
   setDocumentType(type: DocumentType): void {
@@ -427,15 +479,106 @@ export class CommercialCreate implements OnInit {
   }
 
   onCatalogProductChange(item: CommercialItem): void {
-    const product = this.catalogProducts.find(
-      catalogItem => catalogItem.id === Number(item.catalogProductId)
-    );
+    const product = this.getCatalogProductById(item.catalogProductId);
 
     if (!product) return;
 
-    item.name = product.name;
-    item.sku = product.sku;
-    item.unitPrice = product.suggestedPrice;
+    item.name = this.getCatalogProductName(product);
+    item.sku = this.getCatalogProductSku(product);
+    item.unitPrice = this.getCatalogProductPrice(product);
+    item.weightG = this.getCatalogProductWeight(product);
+    item.printTimeH = this.getCatalogProductPrintTime(product);
+    item.requiresProduction = this.catalogProductRequiresProduction(product);
+
+    if (item.requiresProduction) {
+      item.printerId = item.printerId || this.selectedPrinterId;
+      item.colorMode = 'optional';
+    }
+  }
+
+  getCatalogProductOptions(): CatalogProduct[] {
+    return this.catalogProducts.filter((product: CatalogProduct) => product.active !== false);
+  }
+
+  getCatalogProductById(id: number | null): CatalogProduct | null {
+    if (!id) return null;
+
+    return this.catalogProducts.find((product: CatalogProduct) => product.id === Number(id)) || null;
+  }
+
+  getCatalogProductName(product: CatalogProduct | null): string {
+    if (!product) return 'Producto de catálogo';
+
+    return String(product.public_name || product.name || 'Producto de catálogo');
+  }
+
+  getCatalogProductSku(product: CatalogProduct | null): string {
+    if (!product) return '';
+
+    return String(product.sku || '');
+  }
+
+  getCatalogProductPrice(product: CatalogProduct | null): number {
+    if (!product) return 0;
+
+    return this.firstPositiveNumber([
+      product.display_price,
+      product.base_sale_price,
+      product.sale_price,
+      product.ecommerce_price
+    ]);
+  }
+
+  getCatalogProductWeight(product: CatalogProduct | null): number {
+    if (!product) return 0;
+
+    return this.firstPositiveNumber([
+      product.estimated_weight_g
+    ]);
+  }
+
+  getCatalogProductPrintTime(product: CatalogProduct | null): number {
+    if (!product) return 0;
+
+    return this.firstPositiveNumber([
+      product.estimated_time_h,
+      product.estimated_print_time_h,
+      product.print_time_h
+    ]);
+  }
+
+  catalogProductRequiresProduction(product: CatalogProduct | null): boolean {
+    if (!product) return false;
+
+    const rawType = String(product.item_type || product.product_type || product.type || '').toLowerCase();
+
+    return !!product.made_to_order ||
+      !!product.requires_production ||
+      rawType.includes('printed') ||
+      rawType.includes('print') ||
+      rawType.includes('impreso');
+  }
+
+  getCatalogProductImage(product: CatalogProduct | null): string {
+    if (!product) return '';
+
+    return String(product.main_image || product.image || product.thumbnail || '');
+  }
+
+  getSelectedCatalogProduct(item: CommercialItem): CatalogProduct | null {
+    return this.getCatalogProductById(item.catalogProductId);
+  }
+
+  getCatalogProductSecondaryLabel(product: CatalogProduct | null): string {
+    if (!product) return '';
+
+    const parts = [
+      this.getCatalogProductSku(product),
+      this.catalogProductRequiresProduction(product) ? 'requiere producción' : 'producto terminado',
+      this.getCatalogProductPrice(product) > 0 ? this.money(this.getCatalogProductPrice(product)) : ''
+    ].filter(Boolean);
+
+    return parts.join(' · ');
   }
 
   onItemMaterialChange(item: CommercialItem): void {
@@ -658,6 +801,11 @@ export class CommercialCreate implements OnInit {
       return 0;
     }
 
+    if (item.kind === 'catalog_product') {
+      const product = this.getCatalogProductById(item.catalogProductId);
+      return this.toNumber(product?.estimated_cost) * Number(item.quantity || 0);
+    }
+
     return this.getLineMaterialCost(item) + this.getLineProductionCost(item);
   }
 
@@ -774,6 +922,10 @@ export class CommercialCreate implements OnInit {
 
       if (Number(item.quantity || 0) <= 0) {
         return `La línea ${line} debe tener cantidad mayor a cero.`;
+      }
+
+      if (item.kind === 'catalog_product' && !item.catalogProductId) {
+        return `La línea ${line} necesita seleccionar un producto del catálogo.`;
       }
 
       if (item.kind === 'printed_model') {
@@ -923,6 +1075,7 @@ export class CommercialCreate implements OnInit {
         return [
           `Línea: ${item.name}`,
           `Tipo: ${item.kind}`,
+          `Producto catálogo ID: ${item.catalogProductId || '-'}`,
           `Material: ${item.material}`,
           `Marca interna: ${item.brand || '-'}`,
           `Color: ${item.color || '-'}`,
@@ -979,12 +1132,20 @@ export class CommercialCreate implements OnInit {
       this.attachedFiles.push({
         name: file.name,
         size: file.size,
-        type: file.type || this.getExtension(file.name)
+        type: file.type || this.getExtension(file.name),
+        previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+        file
       });
     });
   }
 
   removeFile(index: number): void {
+    const file = this.attachedFiles[index];
+
+    if (file?.previewUrl) {
+      URL.revokeObjectURL(file.previewUrl);
+    }
+
     this.attachedFiles.splice(index, 1);
   }
 
@@ -1140,6 +1301,18 @@ export class CommercialCreate implements OnInit {
       clientVisible: true,
       internalNotes: ''
     };
+  }
+
+  private firstPositiveNumber(values: Array<string | number | null | undefined>): number {
+    for (const value of values) {
+      const numberValue = this.toNumber(value);
+
+      if (numberValue > 0) {
+        return numberValue;
+      }
+    }
+
+    return 0;
   }
 
   private extractBackendError(error: any): string {

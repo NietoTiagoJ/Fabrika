@@ -502,512 +502,514 @@
       <div>
         <span class="eyebrow">Comercial</span>
         <h1>Presupuestos</h1>
-        <p>
-          Seguimiento comercial, pipeline abierto, vencimientos y conversión a pedidos.
-        </p>
+        <p>Seguimiento comercial, pipeline abierto, vencimientos y conversión a pedidos.</p>
       </div>
 
       <div class="header-actions">
-        <button
-          type="button"
-          class="secondary-button"
-          (click)="reload()"
-        >
-          Actualizar
-        </button>
-
-        <button
-          type="button"
-          class="primary-button"
-          (click)="openCreateForm('quote')"
-        >
-          + Nuevo presupuesto
-        </button>
+        <button type="button" class="secondary-button" (click)="reload()">Actualizar</button>
+        <button type="button" class="primary-button" (click)="openCreateForm('quote')">+ Nuevo presupuesto</button>
       </div>
     </header>
 
     @if (successMessage) {
-      <div class="state-card success">
-        {{ successMessage }}
-      </div>
+      <div class="state-card success">{{ successMessage }}</div>
     }
 
     @if (error) {
-      <div class="state-card error">
-        {{ error }}
-      </div>
+      <div class="state-card error">{{ error }}</div>
     }
 
     <section class="summary-grid">
-
       @for (kpi of kpis; track trackKpi($index, kpi)) {
-        <article
-          class="summary-card"
-          [ngClass]="getHealthClass(kpi.tone)"
-        >
+        <article class="summary-card" [ngClass]="getHealthClass(kpi.tone)">
           <div>
             <span>{{ kpi.label }}</span>
             <strong>{{ kpi.value }}</strong>
             <small>{{ kpi.helper }}</small>
           </div>
-
           <i>
-            @if (kpi.tone === 'success') {
-              ✓
-            } @else if (kpi.tone === 'danger') {
-              !
-            } @else if (kpi.tone === 'purple') {
-              ◷
-            } @else {
-              $
-            }
+            @if (kpi.tone === 'success') { ✓ }
+            @else if (kpi.tone === 'danger') { ! }
+            @else if (kpi.tone === 'purple') { ◷ }
+            @else { $ }
           </i>
         </article>
       }
-
     </section>
 
     @if (loading) {
-
-      <div class="state-card">
-        Cargando presupuestos...
-      </div>
-
+      <div class="state-card">Cargando presupuestos...</div>
     } @else {
 
-      <section class="main-layout">
-
-        <div class="left-column">
-
-          <section class="filters-card">
-
-            <div class="search-box">
-              <input
-                type="text"
-                placeholder="Buscar por número, cliente, trabajo, material, impresora o estado..."
-                [(ngModel)]="searchTerm"
-              />
-              <span>⌕</span>
-            </div>
-
-            <label>
-              <span>Estado</span>
-              <select [(ngModel)]="statusFilter">
-                <option value="all">Todos</option>
-                <option value="pending">Pendientes</option>
-                <option value="draft">Borrador</option>
-                <option value="sent">Enviado</option>
-                <option value="approved">Aprobado</option>
-                <option value="rejected">Rechazado</option>
-                <option value="converted">Convertido</option>
-                <option value="expired">Vencidos</option>
-                <option value="closing_soon">Por vencer</option>
-              </select>
-            </label>
-
-            <label>
-              <span>Cliente</span>
-              <select [(ngModel)]="clientFilter">
-                <option value="all">Todos</option>
-
-                @for (client of getClientsFromQuotes(); track trackClient($index, client)) {
-                  <option [value]="client">
-                    {{ client }}
-                  </option>
-                }
-              </select>
-            </label>
-
-            <button
-              type="button"
-              class="filter-button"
-              (click)="clearFilters()"
-            >
-              Limpiar
-            </button>
-
-            <button
-              type="button"
-              class="export-button"
-              (click)="exportQuotes()"
-            >
-              Exportar
-            </button>
-
-          </section>
-
-          <article class="quotes-table-card">
-
-            <div class="tabs">
-              @for (tab of tabItems; track trackTab($index, tab)) {
-                <button
-                  type="button"
-                  [class.active]="statusFilter === tab.key"
-                  (click)="setStatusFilter(tab.key)"
-                >
-                  {{ tab.label }}
-                  <b>{{ tab.count }}</b>
-                </button>
-              }
-            </div>
-
-            <div class="quotes-list">
-
-              @for (quote of filteredQuotes; track trackQuote($index, quote)) {
-                <article
-                  class="quote-row"
-                  [class.selected-row]="selectedQuote?.id === quote.id"
-                  [ngClass]="getHealthClass(getQuoteHealth(quote))"
-                  (click)="selectQuote(quote)"
-                >
-
-                  <div class="quote-main-cell">
-                    <div class="quote-number">
-                      <strong>{{ quote.quote_number }}</strong>
-                      <span>{{ getQuoteExpirationLabel(quote) }}</span>
-                    </div>
-
-                    <div class="quote-client">
-                      <div class="avatar">
-                        {{ getClientInitials(getQuoteClientName(quote)) }}
-                      </div>
-
-                      <div>
-                        <strong>{{ getQuoteClientName(quote) }}</strong>
-                        <small>{{ getQuoteMainLabel(quote) }}</small>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="quote-meta">
-                    <span>Trabajo</span>
-                    <strong>{{ getQuoteMainLabel(quote) }}</strong>
-                    <small>{{ getQuoteSubtitle(quote) }}</small>
-                  </div>
-
-                  <div class="quote-meta">
-                    <span>Fechas</span>
-                    <strong>{{ formatDate(quote.created_at) }}</strong>
-                    <small>Vence: {{ formatDate(quote.valid_until) }}</small>
-                  </div>
-
-                  <div class="quote-status-cell">
-                    <span
-                      class="status-badge"
-                      [ngClass]="getStatusClass(quote.status)"
-                    >
-                      {{ getStatusLabel(quote.status) }}
-                    </span>
-
-                    <small>{{ getQuoteActionHint(quote) }}</small>
-                  </div>
-
-                  <div class="quote-money">
-                    <span>Total</span>
-                    <strong>{{ money(quote.final_price) }}</strong>
-                    <small>Ganancia: {{ money(quote.expected_profit) }}</small>
-                  </div>
-
-                  <div class="quote-probability">
-                    <span>{{ getQuoteProbability(quote) }}%</span>
-
-                    <div class="probability-bar">
-                      <i [style.width]="getProgressWidth(getQuoteProbability(quote))"></i>
-                    </div>
-
-                    <small>Prob. cierre</small>
-                  </div>
-
-                  <div class="quote-actions">
-                    <button
-                      type="button"
-                      title="Enviar"
-                      (click)="sendQuote(quote); $event.stopPropagation()"
-                    >
-                      ✉
-                    </button>
-
-                    <button
-                      type="button"
-                      title="Aprobar"
-                      (click)="approveQuote(quote); $event.stopPropagation()"
-                    >
-                      ✓
-                    </button>
-
-                    <div class="menu-wrapper">
-                      <button
-                        type="button"
-                        title="Más acciones"
-                        (click)="toggleMenu(quote, $event)"
-                      >
-                        ⋮
-                      </button>
-
-                      @if (openMenuQuoteId === quote.id) {
-                        <div class="actions-menu">
-                          <button
-                            type="button"
-                            (click)="sendQuote(quote); $event.stopPropagation()"
-                          >
-                            Marcar enviado
-                          </button>
-
-                          <button
-                            type="button"
-                            (click)="approveQuote(quote); $event.stopPropagation()"
-                          >
-                            Aprobar
-                          </button>
-
-                          <button
-                            type="button"
-                            (click)="rejectQuote(quote); $event.stopPropagation()"
-                          >
-                            Rechazar
-                          </button>
-
-                          <button
-                            type="button"
-                            (click)="convertQuote(quote); $event.stopPropagation()"
-                          >
-                            Convertir a pedido
-                          </button>
-                        </div>
-                      }
-                    </div>
-                  </div>
-
-                </article>
-              }
-
-              @if (filteredQuotes.length === 0) {
-                <div class="empty-state-box">
-                  No hay presupuestos que coincidan con los filtros.
-                </div>
-              }
-
-            </div>
-
-          </article>
-
+      <section class="filters-card">
+        <div class="search-box">
+          <input
+            type="text"
+            placeholder="Buscar por número, cliente, trabajo, material, impresora o estado..."
+            [(ngModel)]="searchTerm"
+          />
+          <span>⌕</span>
         </div>
 
-        <aside class="quote-detail-card">
+        <label>
+          <span>Estado</span>
+          <select [(ngModel)]="statusFilter">
+            <option value="all">Todos</option>
+            <option value="pending">Pendientes</option>
+            <option value="draft">Borrador</option>
+            <option value="sent">Enviado</option>
+            <option value="approved">Aprobado</option>
+            <option value="rejected">Rechazado</option>
+            <option value="converted">Convertido</option>
+            <option value="expired">Vencidos</option>
+            <option value="closing_soon">Por vencer</option>
+          </select>
+        </label>
 
-          @if (selectedQuote) {
+        <label>
+          <span>Cliente</span>
+          <select [(ngModel)]="clientFilter">
+            <option value="all">Todos</option>
+            @for (client of getClientsFromQuotes(); track trackClient($index, client)) {
+              <option [value]="client">{{ client }}</option>
+            }
+          </select>
+        </label>
 
-            <div class="detail-header">
-              <div>
-                <span>Detalle comercial</span>
-                <h2>{{ selectedQuote.quote_number }}</h2>
+        <button type="button" class="filter-button" (click)="clearFilters()">Limpiar</button>
+        <button type="button" class="export-button" (click)="exportQuotes()">Exportar</button>
+      </section>
+
+      <article class="quotes-table-card">
+        <div class="tabs">
+          @for (tab of tabItems; track trackTab($index, tab)) {
+            <button
+              type="button"
+              [class.active]="statusFilter === tab.key"
+              (click)="setStatusFilter(tab.key)"
+            >
+              {{ tab.label }} <b>{{ tab.count }}</b>
+            </button>
+          }
+        </div>
+
+        <div class="quotes-list">
+          @for (quote of filteredQuotes; track trackQuote($index, quote)) {
+            <article
+              class="quote-row"
+              [class.selected-row]="selectedQuote?.id === quote.id && detailPanelOpen"
+              [ngClass]="getHealthClass(getQuoteHealth(quote))"
+              (click)="selectQuote(quote)"
+            >
+              <div class="quote-main-cell">
+                <div class="quote-number">
+                  <strong>{{ quote.quote_number }}</strong>
+                  <span>{{ getQuoteExpirationLabel(quote) }}</span>
+                </div>
+
+                <div class="quote-client">
+                  <div class="avatar">{{ getClientInitials(getQuoteClientName(quote)) }}</div>
+                  <div>
+                    <strong>{{ getQuoteClientName(quote) }}</strong>
+                    <small>{{ getQuoteMainLabel(quote) }}</small>
+                  </div>
+                </div>
               </div>
 
-              <button
-                type="button"
-                (click)="selectedQuote = null"
-              >
-                ×
-              </button>
-            </div>
-
-            <div class="detail-status-row">
-              <span
-                class="status-badge"
-                [ngClass]="getStatusClass(selectedQuote.status)"
-              >
-                {{ getStatusLabel(selectedQuote.status) }}
-              </span>
-
-              <small [ngClass]="getHealthClass(getQuoteHealth(selectedQuote))">
-                {{ getQuoteExpirationLabel(selectedQuote) }}
-              </small>
-            </div>
-
-            <div class="detail-client">
-              <div class="avatar">
-                {{ getClientInitials(getQuoteClientName(selectedQuote)) }}
+              <div class="quote-meta">
+                <span>Trabajo</span>
+                <strong>{{ getQuoteMainLabel(quote) }}</strong>
+                <small>{{ getQuoteSubtitle(quote) }}</small>
               </div>
 
-              <div>
-                <span>Cliente</span>
-                <strong>{{ getQuoteClientName(selectedQuote) }}</strong>
-                <small>{{ getQuoteMainLabel(selectedQuote) }}</small>
-              </div>
-            </div>
-
-            <div class="detail-section">
-              <h3>Acción sugerida</h3>
-              <p>{{ getQuoteActionHint(selectedQuote) }}</p>
-            </div>
-
-            <div class="detail-section">
-              <h3>Resumen financiero</h3>
-
-              <div class="detail-row">
-                <span>Costo total</span>
-                <strong>{{ money(selectedQuote.total_cost) }}</strong>
+              <div class="quote-meta">
+                <span>Fecha</span>
+                <strong>{{ formatDate(quote.created_at) }}</strong>
+                <small>Vence: {{ formatDate(quote.valid_until) }}</small>
               </div>
 
-              <div class="detail-row">
-                <span>Ganancia esperada</span>
-                <strong>{{ money(selectedQuote.expected_profit) }}</strong>
+              <div class="quote-status-cell">
+                <span class="status-badge" [ngClass]="getStatusClass(quote.status)">
+                  {{ getStatusLabel(quote.status) }}
+                </span>
+                <small>{{ getQuoteActionHint(quote) }}</small>
               </div>
 
-              <div class="detail-row">
-                <span>Probabilidad</span>
-                <strong>{{ getQuoteProbability(selectedQuote) }}%</strong>
-              </div>
-
-              <div class="detail-total">
+              <div class="quote-money">
                 <span>Total</span>
-                <strong>{{ money(selectedQuote.final_price) }}</strong>
-              </div>
-            </div>
-
-            <div class="detail-section">
-              <h3>Datos técnicos</h3>
-
-              <div class="detail-row">
-                <span>Material</span>
-                <strong>{{ selectedQuote.material_name || '-' }}</strong>
+                <strong>{{ money(quote.final_price) }}</strong>
+                <small>Ganancia: {{ money(quote.expected_profit) }}</small>
               </div>
 
-              <div class="detail-row">
-                <span>Impresora</span>
-                <strong>{{ selectedQuote.printer_name || '-' }}</strong>
+              <div class="quote-probability">
+                <span>{{ getQuoteProbability(quote) }}%</span>
+                <div class="probability-bar">
+                  <i [style.width]="getProgressWidth(getQuoteProbability(quote))"></i>
+                </div>
+                <small>Prob. cierre</small>
               </div>
 
-              <div class="detail-row">
-                <span>Cantidad</span>
-                <strong>{{ selectedQuote.quantity }}</strong>
+              <div class="quote-actions">
+                <button type="button" title="Ver detalle" (click)="selectQuote(quote); $event.stopPropagation()">👁</button>
+                <button type="button" title="Enviar" (click)="sendQuote(quote); $event.stopPropagation()">✉</button>
+                <button type="button" title="Aprobar" (click)="approveQuote(quote); $event.stopPropagation()">✓</button>
+
+                <div class="menu-wrapper">
+                  <button type="button" title="Más acciones" (click)="toggleMenu(quote, $event)">⋮</button>
+
+                  @if (openMenuQuoteId === quote.id) {
+                    <div class="actions-menu">
+                      <button type="button" (click)="selectQuote(quote); $event.stopPropagation()">Ver detalle</button>
+                      <button type="button" (click)="sendQuote(quote); $event.stopPropagation()">Marcar enviado</button>
+                      <button type="button" (click)="approveQuote(quote); $event.stopPropagation()">Aprobar</button>
+                      <button type="button" (click)="rejectQuote(quote); $event.stopPropagation()">Rechazar</button>
+                      <button type="button" (click)="convertQuote(quote); $event.stopPropagation()">Convertir a pedido</button>
+                    </div>
+                  }
+                </div>
               </div>
-
-              <div class="detail-row">
-                <span>Peso</span>
-                <strong>{{ selectedQuote.weight_g }} g</strong>
-              </div>
-
-              <div class="detail-row">
-                <span>Tiempo</span>
-                <strong>{{ selectedQuote.print_time_h }} h</strong>
-              </div>
-            </div>
-
-            <div class="detail-section">
-              <h3>Notas</h3>
-              <p>{{ selectedQuote.notes || 'Sin notas cargadas.' }}</p>
-            </div>
-
-            <div class="detail-actions">
-              <button
-                type="button"
-                class="primary-button full"
-                (click)="convertQuote(selectedQuote)"
-              >
-                Convertir a pedido
-              </button>
-
-              <button
-                type="button"
-                class="secondary-button"
-                (click)="approveQuote(selectedQuote)"
-              >
-                Aprobar
-              </button>
-
-              <button
-                type="button"
-                class="danger-button"
-                (click)="rejectQuote(selectedQuote)"
-              >
-                Rechazar
-              </button>
-            </div>
-
-          } @else {
-
-            <div class="empty-detail">
-              <strong>Seleccioná un presupuesto</strong>
-              <p>Vas a ver cliente, trabajo, costos, precio, probabilidad y acciones.</p>
-            </div>
-
+            </article>
           }
 
-        </aside>
-
-      </section>
+          @if (filteredQuotes.length === 0) {
+            <div class="empty-state-box">No hay presupuestos que coincidan con los filtros.</div>
+          }
+        </div>
+      </article>
 
       <section class="bottom-grid">
+        <article class="analysis-card">
+          <h2>Motivos de rechazo más frecuentes</h2>
+
+          @if (getRejectionReasons().length > 0) {
+            <div class="donut-block rejection-block">
+              <div
+                class="donut-chart reason-donut"
+                [style.background]="getRejectionDonutBackground()"
+              ></div>
+
+              <div class="legend reason-legend">
+                @for (reason of getRejectionReasons(); track reason.key) {
+                  <p>
+                    <span>
+                      <i [style.background]="reason.color"></i>
+                      {{ reason.label }}
+                    </span>
+                    <strong>{{ reason.percentage }}% ({{ reason.count }})</strong>
+                  </p>
+                }
+              </div>
+            </div>
+          } @else {
+            <p>No hay presupuestos rechazados todavía para analizar motivos.</p>
+          }
+        </article>
 
         <article class="analysis-card">
-          <h2>Pipeline comercial</h2>
+          <h2>Valor estimado en pipeline</h2>
 
-          <div class="donut-block">
-            <div
-              class="donut-chart"
-              [style.background]="
-                'conic-gradient(#6d28d9 0 ' + getApprovalRate() + '%, #e2e8f0 ' + getApprovalRate() + '% 100%)'
-              "
-            ></div>
+          <span class="big-money">{{ money(getPipelineValue()) }}</span>
+          <p>{{ getPendingCount() }} presupuestos pendientes · Ticket promedio {{ money(getPipelineAverageTicket()) }}</p>
 
-            <div class="legend">
-              <p>
-                <span><i></i>Pipeline abierto</span>
-                <strong>{{ money(getPipelineValue()) }}</strong>
-              </p>
+          @if (getPipelineChartPoints().length > 0) {
+            <div class="pipeline-chart-wrap">
+              <svg viewBox="0 0 320 150" class="pipeline-chart" preserveAspectRatio="none">
+                <path class="pipeline-area" [attr.d]="getPipelineAreaPath()"></path>
+                <path class="pipeline-line" [attr.d]="getPipelineLinePath()"></path>
 
-              <p>
-                <span><i></i>Forecast ponderado</span>
-                <strong>{{ money(getWeightedForecast()) }}</strong>
-              </p>
+                @for (point of getPipelineChartPoints(); track point.label + '-' + $index) {
+                  <circle class="pipeline-dot" [attr.cx]="point.x" [attr.cy]="point.y" r="4"></circle>
+                }
+              </svg>
 
-              <p>
-                <span><i></i>Convertido</span>
-                <strong>{{ money(getConvertedValue()) }}</strong>
-              </p>
+              <div class="pipeline-axis">
+                @for (point of getPipelineChartPoints(); track point.label + '-axis-' + $index) {
+                  <span>{{ point.label }}</span>
+                }
+              </div>
+            </div>
+          } @else {
+            <p>No hay datos suficientes para graficar el pipeline.</p>
+          }
+        </article>
+
+        <article class="analysis-card">
+          <h2>Conversión de presupuestos</h2>
+
+          <div class="funnel-layout">
+            <div class="funnel-visual">
+              @for (step of getFunnelSteps(); track step.key) {
+                <div class="funnel-step" [style.width.%]="step.width" [style.background]="step.color">
+                  <span>{{ step.value }}</span>
+                </div>
+              }
+            </div>
+
+            <div class="legend compact funnel-legend">
+              @for (step of getFunnelSteps(); track step.key) {
+                <p>
+                  <span>{{ step.label }}</span>
+                  <strong>{{ step.value }} ({{ step.percent }}%)</strong>
+                </p>
+              }
             </div>
           </div>
         </article>
-
-        <article class="analysis-card">
-          <h2>Conversión</h2>
-
-          <span class="big-money">{{ getApprovalRate() }}%</span>
-          <p>Aprobación sobre presupuestos cerrados.</p>
-
-          <div class="fake-line-chart"></div>
-        </article>
-
-        <article class="analysis-card">
-          <h2>Embudo</h2>
-
-          <div class="funnel">
-            <div></div>
-            <div></div>
-            <div></div>
-          </div>
-
-          <div class="legend compact">
-            <p>
-              <span>Presupuestos</span>
-              <strong>{{ quotes.length }}</strong>
-            </p>
-
-            <p>
-              <span>Aprobados</span>
-              <strong>{{ getApprovedCount() }}</strong>
-            </p>
-
-            <p>
-              <span>Convertidos</span>
-              <strong>{{ getConvertedCount() }}</strong>
-            </p>
-          </div>
-        </article>
-
       </section>
 
+      @if (detailPanelOpen) {
+        <div class="detail-overlay" (click)="closeDetailPanel()"></div>
+
+        <aside class="detail-drawer">
+          <div class="drawer-header">
+            <button type="button" class="drawer-back" (click)="closeDetailPanel()">←</button>
+            <div>
+              <span>Detalle de presupuesto</span>
+              <h2>{{ selectedQuote ? selectedQuote.quote_number : 'Presupuesto' }}</h2>
+              <p>{{ selectedQuote ? getQuoteClientName(selectedQuote) : '' }}</p>
+            </div>
+            <button type="button" class="icon-button" (click)="closeDetailPanel()">×</button>
+          </div>
+
+          @if (selectedQuote) {
+            <section class="drawer-body">
+
+              <div class="drawer-status-row">
+                <span class="status-badge" [ngClass]="getStatusClass(selectedQuote.status)">
+                  {{ getStatusLabel(selectedQuote.status) }}
+                </span>
+                <span class="quote-expiration" [ngClass]="getHealthClass(getQuoteHealth(selectedQuote))">
+                  {{ getQuoteExpirationLabel(selectedQuote) }}
+                </span>
+                <span class="probability-pill">{{ getQuoteProbability(selectedQuote) }}% cierre</span>
+              </div>
+
+              <section class="drawer-section">
+                <h3>Cliente</h3>
+                <div class="client-panel">
+                  <div class="avatar">{{ getClientInitials(getQuoteClientName(selectedQuote)) }}</div>
+                  <div>
+                    <strong>{{ getQuoteClientName(selectedQuote) }}</strong>
+                    <small>{{ selectedQuote.client_email || 'Sin email' }} · {{ selectedQuote.client_phone || 'Sin teléfono' }}</small>
+                  </div>
+                </div>
+              </section>
+
+              <section class="drawer-section">
+                <h3>Productos / servicios cotizados</h3>
+                <article class="quote-item-card">
+                  <div class="item-thumb">
+                    @if (getQuoteImages(selectedQuote).length > 0) {
+                      <img [src]="getQuoteImages(selectedQuote)[0]" alt="Referencia del presupuesto" />
+                    } @else {
+                      <span>3D</span>
+                    }
+                  </div>
+
+                  <div>
+                    <strong>{{ getQuoteMainItemLabel(selectedQuote) }}</strong>
+                    <small>{{ selectedQuote.material_name || 'Sin material' }} · {{ selectedQuote.printer_name || 'Sin impresora' }}</small>
+                    <small>{{ selectedQuote.weight_g }} g · {{ selectedQuote.print_time_h }} h</small>
+                  </div>
+
+                  <div class="item-price">
+                    <span>{{ number(selectedQuote.quantity) }} u.</span>
+                    <strong>{{ money(getQuoteSubtotal(selectedQuote)) }}</strong>
+                  </div>
+                </article>
+              </section>
+
+              <section class="drawer-section">
+                <h3>Fotos / referencias visuales</h3>
+
+                @if (getQuoteImages(selectedQuote).length > 0) {
+                  <div class="photo-grid">
+                    <div class="photo-main">
+                      <img [src]="getQuoteImages(selectedQuote)[0]" alt="Referencia principal" />
+                    </div>
+                    @if (getQuoteImages(selectedQuote).length > 1) {
+                      <div class="photo-thumbs">
+                        @for (image of getQuoteImages(selectedQuote).slice(1, 4); track trackImage($index, image)) {
+                          <div class="photo-thumb"><img [src]="image" alt="Referencia adicional" /></div>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="empty-mini">Todavía no hay imágenes o referencias visuales.</div>
+                }
+
+                <div class="upload-panel">
+                  <label>
+                    <span>Descripción</span>
+                    <input type="text" [(ngModel)]="attachmentDescription" placeholder="Ej: referencia enviada por cliente" />
+                  </label>
+
+                  <label class="upload-drop">
+                    <input
+                      type="file"
+                      multiple
+                      accept=".stl,.3mf,.obj,.step,.pdf,.png,.jpg,.jpeg,.webp,.zip,.rar"
+                      (change)="onQuoteFilesSelected($event, selectedQuote)"
+                    />
+                    <strong>{{ uploadingAttachment ? 'Subiendo...' : '+ Cargar archivo / foto' }}</strong>
+                    <small>Imágenes, PDF, STL, 3MF, OBJ, STEP, ZIP o RAR</small>
+                  </label>
+                </div>
+              </section>
+
+              <section class="drawer-section">
+                <div class="section-title-row">
+                  <h3>Finanzas</h3>
+                  <button type="button" (click)="startExtrasEditor(selectedQuote)">Editar extras</button>
+                </div>
+
+                <div class="money-grid">
+                  <div><span>Costo</span><strong>{{ money(selectedQuote.total_cost) }}</strong></div>
+                  <div><span>Subtotal</span><strong>{{ money(getQuoteSubtotal(selectedQuote)) }}</strong></div>
+                  <div><span>Envío</span><strong>{{ getQuoteExtraTypeTotal(selectedQuote, 'shipping') ? money(getQuoteExtraTypeTotal(selectedQuote, 'shipping')) : 'No cargado' }}</strong></div>
+                  <div><span>Impuestos</span><strong>{{ getQuoteExtraTypeTotal(selectedQuote, 'tax') ? money(getQuoteExtraTypeTotal(selectedQuote, 'tax')) : 'No cargado' }}</strong></div>
+                  <div><span>Recargos</span><strong>{{ money(getQuoteExtraTypeTotal(selectedQuote, 'fee')) }}</strong></div>
+                  <div><span>Descuentos</span><strong>{{ money(getQuoteExtraTypeTotal(selectedQuote, 'discount')) }}</strong></div>
+                  <div><span>Seña</span><strong>{{ money(selectedQuote.deposit_required) }}</strong></div>
+                  <div><span>Ganancia</span><strong>{{ money(selectedQuote.expected_profit) }}</strong></div>
+                </div>
+
+                <div class="finance-total">
+                  <span>Total presupuesto</span>
+                  <strong>{{ money(selectedQuote.final_price) }}</strong>
+                </div>
+
+                @if (getQuoteExtras(selectedQuote).length > 0) {
+                  <div class="extras-list">
+                    @for (extra of getQuoteExtras(selectedQuote); track trackExtra($index, extra)) {
+                      <div>
+                        <span>{{ getExtraTypeLabel(extra.type) }} · {{ extra.name }}</span>
+                        <strong>{{ money(extra.computed_amount || extra.amount) }}</strong>
+                      </div>
+                    }
+                  </div>
+                }
+
+                @if (extraEditorOpen) {
+                  <div class="extras-editor">
+                    <div class="extra-presets">
+                      <button type="button" (click)="addQuoteExtraPreset('shipping')">+ Envío</button>
+                      <button type="button" (click)="addQuoteExtraPreset('iva21')">+ IVA 21%</button>
+                      <button type="button" (click)="addQuoteExtraPreset('iva105')">+ IVA 10.5%</button>
+                      <button type="button" (click)="addQuoteExtraPreset('iva27')">+ IVA 27%</button>
+                      <button type="button" (click)="addQuoteExtraPreset('fee')">+ Recargo</button>
+                      <button type="button" (click)="addQuoteExtraPreset('discount')">+ Descuento</button>
+                      <button type="button" (click)="addQuoteExtraPreset('other')">+ Otro</button>
+                    </div>
+
+                    @for (draft of quoteExtraDrafts; track trackExtraDraft($index, draft)) {
+                      <article class="extra-draft-card">
+                        <div class="extra-draft-grid">
+                          <label>
+                            <span>Tipo</span>
+                            <select [(ngModel)]="draft.type">
+                              <option value="shipping">Envío</option>
+                              <option value="tax">Impuesto</option>
+                              <option value="fee">Recargo</option>
+                              <option value="discount">Descuento</option>
+                              <option value="other">Otro</option>
+                            </select>
+                          </label>
+
+                          <label>
+                            <span>Nombre</span>
+                            <input type="text" [(ngModel)]="draft.name" />
+                          </label>
+
+                          <label>
+                            <span>Cálculo</span>
+                            <select [(ngModel)]="draft.calculation_type">
+                              <option value="fixed">Monto fijo</option>
+                              <option value="percentage">Porcentaje</option>
+                            </select>
+                          </label>
+
+                          @if (draft.calculation_type === 'percentage') {
+                            <label>
+                              <span>Porcentaje</span>
+                              <input type="number" step="0.1" [(ngModel)]="draft.percentage" />
+                            </label>
+                          } @else {
+                            <label>
+                              <span>Monto</span>
+                              <input type="number" [(ngModel)]="draft.amount" />
+                            </label>
+                          }
+                        </div>
+
+                        <button type="button" class="danger-mini" (click)="removeQuoteExtraDraft($index)">Quitar</button>
+                      </article>
+                    }
+
+                    <div class="editor-actions">
+                      <button type="button" class="secondary-button" (click)="cancelExtrasEditor()">Cancelar</button>
+                      <button type="button" class="primary-button" [disabled]="savingExtras" (click)="saveQuoteExtras()">
+                        {{ savingExtras ? 'Guardando...' : 'Guardar extras' }}
+                      </button>
+                    </div>
+                  </div>
+                }
+              </section>
+
+              <section class="drawer-section">
+                <h3>Datos técnicos</h3>
+                <div class="detail-grid">
+                  <div><span>Material</span><strong>{{ selectedQuote.material_name || '-' }}</strong></div>
+                  <div><span>Impresora</span><strong>{{ selectedQuote.printer_name || '-' }}</strong></div>
+                  <div><span>Cantidad</span><strong>{{ selectedQuote.quantity }}</strong></div>
+                  <div><span>Peso</span><strong>{{ selectedQuote.weight_g }} g</strong></div>
+                  <div><span>Tiempo</span><strong>{{ selectedQuote.print_time_h }} h</strong></div>
+                  <div><span>Mano de obra</span><strong>{{ selectedQuote.labor_time_h }} h</strong></div>
+                </div>
+              </section>
+
+              <section class="drawer-section">
+                <h3>Archivos</h3>
+                @if (getQuoteAttachments(selectedQuote).length > 0) {
+                  <div class="attachment-list">
+                    @for (attachment of getQuoteAttachments(selectedQuote); track trackAttachment($index, attachment)) {
+                      <div class="attachment-row">
+                        <a [href]="attachment.file_url || attachment.file" target="_blank" rel="noopener">
+                          <strong>{{ getQuoteAttachmentLabel(attachment) }}</strong>
+                          <small>{{ formatDate(attachment.uploaded_at) }}</small>
+                        </a>
+                        <button type="button" (click)="deleteQuoteAttachment(attachment)">Quitar</button>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="empty-mini">Sin archivos adjuntos.</div>
+                }
+              </section>
+
+              <section class="drawer-section">
+                <h3>Notas</h3>
+                <p>{{ selectedQuote.notes || 'Sin notas cargadas.' }}</p>
+                @if (selectedQuote.internal_notes) {
+                  <div class="internal-note">
+                    <strong>Nota interna</strong>
+                    <p>{{ selectedQuote.internal_notes }}</p>
+                  </div>
+                }
+              </section>
+
+              <section class="drawer-actions">
+                <button type="button" class="primary-button full" (click)="convertQuote(selectedQuote)">Convertir a pedido</button>
+                <button type="button" class="secondary-button full" (click)="sendQuote(selectedQuote)">Marcar enviado</button>
+                <button type="button" class="secondary-button full" (click)="approveQuote(selectedQuote)">Aprobar</button>
+                <button type="button" class="danger-button full" (click)="rejectQuote(selectedQuote)">Rechazar</button>
+              </section>
+
+            </section>
+          }
+        </aside>
+      }
     }
 
   }

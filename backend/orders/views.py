@@ -16,6 +16,7 @@ from finance.services import (
 from .models import (
     Order,
     OrderItem,
+    OrderExtra,
     OrderPayment,
     OrderStatusHistory,
     OrderAttachment,
@@ -24,6 +25,7 @@ from .models import (
 from .serializers import (
     OrderSerializer,
     OrderItemSerializer,
+    OrderExtraSerializer,
     OrderPaymentSerializer,
     OrderStatusHistorySerializer,
     OrderAttachmentSerializer,
@@ -66,6 +68,7 @@ class OrderViewSet(
                 "items__bom",
                 "items__inventory",
                 "payments",
+                "extras",
                 "status_history",
                 "attachments",
                 "production_queues",
@@ -494,6 +497,96 @@ class OrderItemViewSet(viewsets.ModelViewSet):
                 "production_queues",
             )
         )
+
+
+class OrderExtraViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = OrderExtraSerializer
+
+    def get_queryset(self):
+        return (
+            OrderExtra.objects
+            .filter(order__company=self.request.user.company)
+            .select_related("order", "created_by")
+        )
+
+    def perform_create(self, serializer):
+        serializer.save(
+            created_by=self.request.user,
+        )
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        order_id = request.data.get("order")
+        idempotency_key = request.data.get("idempotency_key")
+
+        if idempotency_key and order_id:
+            existing_extra = OrderExtra.objects.filter(
+                order_id=order_id,
+                order__company=request.user.company,
+                idempotency_key=idempotency_key,
+            ).first()
+
+            if existing_extra:
+                serializer = self.get_serializer(existing_extra)
+
+                return Response({
+                    "success": True,
+                    "idempotent": True,
+                    "detail": "Este extra ya había sido registrado.",
+                    "extra": serializer.data,
+                })
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+
+        response_serializer = self.get_serializer(serializer.instance)
+        order = serializer.instance.order
+        order_serializer = OrderSerializer(order, context={"request": request})
+
+        return Response({
+            "success": True,
+            "idempotent": False,
+            "extra": response_serializer.data,
+            "order": order_serializer.data,
+        }, status=201)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        instance = self.get_object()
+        order_serializer = OrderSerializer(instance.order, context={"request": request})
+        response.data = {
+            "success": True,
+            "extra": response.data,
+            "order": order_serializer.data,
+        }
+        return response
+
+    @transaction.atomic
+    def partial_update(self, request, *args, **kwargs):
+        response = super().partial_update(request, *args, **kwargs)
+        instance = self.get_object()
+        order_serializer = OrderSerializer(instance.order, context={"request": request})
+        response.data = {
+            "success": True,
+            "extra": response.data,
+            "order": order_serializer.data,
+        }
+        return response
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        order = instance.order
+        instance.delete()
+        order_serializer = OrderSerializer(order, context={"request": request})
+
+        return Response({
+            "success": True,
+            "order": order_serializer.data,
+        }, status=status.HTTP_200_OK)
 
 
 class OrderPaymentViewSet(viewsets.ModelViewSet):

@@ -1,4 +1,5 @@
 from decimal import Decimal
+import queue
 
 from django.apps import apps
 from django.db import transaction
@@ -10,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from inventory.models import Inventory, InventoryMovement
+from django.db.models import Q
 
 from .models import (
     ProductionQueue,
@@ -32,6 +34,57 @@ from .serializers import (
 )
 
 
+PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES = [
+    "active",
+    "partially_consumed",
+]
+
+PRODUCTION_CLOSED_QUEUE_STATUSES = [
+    "finished",
+    "cancelled",
+    "failed",
+]
+
+PRODUCTION_OPEN_JOB_STATUSES = [
+    "pending",
+    "scheduled",
+    "assigned",
+    "ready",
+    "in_progress",
+    "paused",
+    "blocked",
+    "waiting_material",
+    "waiting_approval",
+]
+
+
+def get_queue_open_material_reservations(queue, lock=False):
+    qs = (
+        ProductionMaterialReservation.objects
+        .select_related("queue", "job", "job__queue", "inventory")
+        .filter(
+            Q(queue_id=queue.id) | Q(job__queue_id=queue.id),
+            status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES,
+        )
+    )
+
+    if lock:
+        qs = qs.select_for_update()
+
+    return qs
+
+
+def relink_material_reservations_for_queue(queue):
+    if not queue or not queue.id:
+        return 0
+
+    return (
+        ProductionMaterialReservation.objects
+        .filter(job__queue_id=queue.id)
+        .filter(Q(queue__isnull=True) | ~Q(queue_id=queue.id))
+        .update(queue_id=queue.id)
+    )
+
 def decimal_from_request(value, default="0"):
     return Decimal(str(value if value not in [None, ""] else default))
 
@@ -52,7 +105,10 @@ def get_bom_item_waste_percent(item):
 
 def get_service_job_type(item):
     service = getattr(item, "service", None)
-    category = getattr(service, "category", "") or getattr(item, "service_category", "")
+    category = (
+        getattr(service, "category", "")
+        or getattr(item, "service_category", "")
+    )
 
     mapping = {
         "design": "design",
@@ -85,31 +141,19 @@ def get_bom_item_display_name(item):
         or "Ítem de receta"
     )
 
-def get_bom_item_display_name(item):
-    inventory = getattr(item, "inventory", None)
-    service = getattr(item, "service", None)
 
-    if inventory:
-        return getattr(inventory, "name", "Material")
-
-    if service:
-        return getattr(service, "name", "Servicio")
-
-    return (
-        getattr(item, "custom_name", None)
-        or getattr(item, "name", None)
-        or "Ítem de receta"
+def get_main_print_job(queue):
+    main_job = (
+        queue.jobs
+        .filter(job_type__in=["print", "printing"])
+        .order_by("id")
+        .first()
     )
-PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES = [
-    "active",
-    "partially_consumed",
-]
 
-PRODUCTION_CLOSED_QUEUE_STATUSES = [
-    "finished",
-    "cancelled",
-    "failed",
-]
+    if main_job:
+        return main_job
+
+    return queue.jobs.order_by("id").first()
 
 
 def get_production_reservation_open_quantity(reservation):
@@ -133,7 +177,22 @@ def get_production_reservation_open_quantity(reservation):
 
     return open_quantity
 
+def relink_material_reservations_for_queue(queue):
+    """
+    Corrige reservas creadas desde frontend que quedaron asociadas al job
+    pero no a la ProductionQueue.
 
+    Esto evita que mark-planned diga que falta material cuando el job sí tiene reserva.
+    """
+    if not queue or not queue.id:
+        return 0
+
+    return (
+        ProductionMaterialReservation.objects
+        .filter(job__queue_id=queue.id)
+        .exclude(queue_id=queue.id)
+        .update(queue_id=queue.id)
+    )
 def update_production_material_reservation_status(reservation):
     open_quantity = get_production_reservation_open_quantity(reservation)
 
@@ -163,10 +222,13 @@ def update_production_material_reservation_status(reservation):
 
 
 def get_queue_material_availability(queue, lock_inventory=False):
+    relink_material_reservations_for_queue(queue)
+
     reservations = list(
-        queue.material_reservations
-        .select_related("inventory")
-        .filter(status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES)
+        get_queue_open_material_reservations(
+            queue=queue,
+            lock=False,
+        )
     )
 
     if not reservations:
@@ -224,12 +286,14 @@ def get_queue_material_availability(queue, lock_inventory=False):
 
     other_open_reservations = (
         ProductionMaterialReservation.objects
-        .select_related("inventory", "queue")
+        .select_related("inventory", "queue", "job", "job__queue")
         .filter(
             inventory_id__in=inventory_ids,
             status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES,
         )
-        .exclude(queue_id=queue.id)
+        .exclude(
+            Q(queue_id=queue.id) | Q(job__queue_id=queue.id)
+        )
         .exclude(queue__status__in=PRODUCTION_CLOSED_QUEUE_STATUSES)
     )
 
@@ -324,13 +388,25 @@ def get_queue_material_availability(queue, lock_inventory=False):
             else "Material insuficiente."
         ),
     }
-class ProductionQueueViewSet(viewsets.ModelViewSet):
-    serializer_class = ProductionQueueSerializer
+
+
+class CompanyScopedViewSetMixin:
     permission_classes = [IsAuthenticated]
+
+    def get_company(self):
+        return self.request.user.company
+
+
+class ProductionQueueViewSet(
+    CompanyScopedViewSetMixin,
+    viewsets.ModelViewSet,
+):
+    serializer_class = ProductionQueueSerializer
 
     def get_queryset(self):
         return (
             ProductionQueue.objects
+            .filter(company=self.get_company())
             .select_related(
                 "company",
                 "parent_queue",
@@ -348,17 +424,19 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 "jobs__failures",
                 "jobs__material_reservations",
                 "material_reservations",
+                "material_reservations__inventory",
                 "events",
                 "failures",
                 "consumptions",
                 "quality_checks",
             )
-            .all()
+            .order_by("-created_at", "-id")
         )
 
     def perform_create(self, serializer):
         serializer.save(
-            created_by=self.request.user
+            company=self.get_company(),
+            created_by=self.request.user,
         )
 
     @action(detail=True, methods=["post"], url_path="apply-bom")
@@ -379,7 +457,9 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
 
         if bom_id:
             ProductBOM = apps.get_model("inventory", "ProductBOM")
-            bom = ProductBOM.objects.filter(id=bom_id).first()
+            bom = ProductBOM.objects.filter(
+                id=bom_id,
+            ).first()
         else:
             bom = queue.bom
 
@@ -400,10 +480,15 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 "updated_at",
             ])
 
-            main_print_job = queue.jobs.filter(
-                job_type="print",
-                job_origin__in=["bom", "order_item", "manual"],
-            ).first()
+            main_print_job = (
+                queue.jobs
+                .filter(
+                    job_type="print",
+                    job_origin__in=["bom", "order_item", "manual"],
+                )
+                .order_by("id")
+                .first()
+            )
 
             if not main_print_job:
                 main_print_job = ProductionJob.objects.create(
@@ -414,7 +499,11 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                     status="pending",
                     priority=queue.priority,
                     name=f"Impresión {queue.product or bom}",
-                    estimated_minutes=getattr(bom, "estimated_print_time_minutes", 0) or 0,
+                    estimated_minutes=getattr(
+                        bom,
+                        "estimated_print_time_minutes",
+                        0,
+                    ) or 0,
                     created_by=request.user,
                     idempotency_key=f"queue-{queue.id}-main-print",
                 )
@@ -440,7 +529,7 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 )
 
                 if line_type == "material" and getattr(item, "inventory_id", None):
-                    reservation, created = ProductionMaterialReservation.objects.get_or_create(
+                    _, created = ProductionMaterialReservation.objects.get_or_create(
                         job=main_print_job,
                         inventory=item.inventory,
                         bom_item=item,
@@ -481,16 +570,18 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                     if created:
                         created_jobs += 1
 
-            ProductionEvent.objects.create(
+            ProductionEvent.objects.get_or_create(
                 queue=queue,
                 event_type="bom_applied",
-                description=(
-                    f"BOM aplicada: {bom}. Cantidad planificada: {quantity}. "
-                    f"Reservas creadas: {created_reservations}. "
-                    f"Trabajos creados: {created_jobs}."
-                ),
-                created_by=request.user,
                 idempotency_key=f"queue-{queue.id}-bom-{bom.id}-applied",
+                defaults={
+                    "description": (
+                        f"BOM aplicada: {bom}. Cantidad planificada: {quantity}. "
+                        f"Reservas creadas: {created_reservations}. "
+                        f"Trabajos creados: {created_jobs}."
+                    ),
+                    "created_by": request.user,
+                },
             )
 
         serializer = self.get_serializer(queue)
@@ -502,41 +593,231 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             "queue": serializer.data,
         })
 
+    @action(detail=True, methods=["post"], url_path="save-planning")
+    def save_planning(self, request, pk=None):
+        queue = self.get_object()
+
+        with transaction.atomic():
+            queue = (
+                ProductionQueue.objects
+                .select_for_update()
+                .get(id=queue.id, company=self.get_company())
+            )
+
+            if queue.status != "pending":
+                return Response(
+                    {
+                        "detail": "Solo se puede guardar planificación desde una producción pendiente.",
+                        "current_status": queue.status,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            job_id = request.data.get("job_id")
+            printer_id = request.data.get("printer")
+            inventory_id = request.data.get("inventory")
+            estimated_minutes = decimal_from_request(
+                request.data.get("estimated_minutes"),
+                default="0",
+            )
+            reserved_quantity = decimal_from_request(
+                request.data.get("reserved_quantity"),
+                default="0",
+            )
+            notes = request.data.get("notes", "") or ""
+            confirm = bool(request.data.get("confirm", False))
+
+            if job_id:
+                main_job = (
+                    ProductionJob.objects
+                    .select_for_update()
+                    .filter(id=job_id, queue=queue)
+                    .first()
+                )
+            else:
+                main_job = get_main_print_job(queue)
+
+            if not main_job:
+                return Response(
+                    {"detail": "No se encontró el trabajo principal de producción."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            blockers = []
+
+            if not printer_id:
+                blockers.append("printer")
+
+            if not inventory_id:
+                blockers.append("material")
+
+            if estimated_minutes <= 0:
+                blockers.append("estimated_time")
+
+            if reserved_quantity <= 0:
+                blockers.append("reserved_quantity")
+
+            if blockers:
+                return Response(
+                    {
+                        "detail": "Faltan datos para guardar la planificación.",
+                        "blockers": blockers,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            main_job.printer_id = printer_id
+            main_job.estimated_minutes = int(estimated_minutes)
+            main_job.estimated_print_minutes = int(estimated_minutes)
+            main_job.notes = notes
+            main_job.save(update_fields=[
+                "printer",
+                "estimated_minutes",
+                "estimated_print_minutes",
+                "notes",
+                "updated_at",
+            ])
+
+            reservation, created = ProductionMaterialReservation.objects.update_or_create(
+                job=main_job,
+                idempotency_key=f"queue-{queue.id}-job-{main_job.id}-manual-planning",
+                defaults={
+                    "queue": queue,
+                    "inventory_id": inventory_id,
+                    "source": "manual",
+                    "estimated_quantity": reserved_quantity,
+                    "reserved_quantity": reserved_quantity,
+                    "consumed_quantity": Decimal("0"),
+                    "released_quantity": Decimal("0"),
+                    "status": "active",
+                    "notes": notes,
+                    "created_by": request.user,
+                },
+            )
+
+            relink_material_reservations_for_queue(queue)
+
+            material_availability = get_queue_material_availability(
+                queue=queue,
+                lock_inventory=confirm,
+            )
+
+            if confirm:
+                if not material_availability["has_materials"]:
+                    return Response(
+                        {
+                            "detail": "Faltan datos para confirmar la planificación.",
+                            "blockers": ["material"],
+                            "material_availability": material_availability,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                previous = queue.status
+                queue.status = "planned"
+                queue.save(update_fields=["status", "updated_at"])
+
+                ProductionEvent.objects.create(
+                    queue=queue,
+                    event_type="planned",
+                    previous_value=previous,
+                    new_value=queue.status,
+                    description="Planificación confirmada.",
+                    created_by=request.user,
+                )
+
+            queue.refresh_from_db()
+
+            serializer = self.get_serializer(queue)
+
+            return Response({
+                "success": True,
+                "status": queue.status,
+                "reservation_id": reservation.id,
+                "reservation_created": created,
+                "material_availability": material_availability,
+                "queue": serializer.data,
+            })
+
+    @action(detail=True, methods=["post"], url_path="mark-planned")
     @action(detail=True, methods=["post"], url_path="mark-planned")
     def mark_planned(self, request, pk=None):
         queue = self.get_object()
-        previous = queue.status
 
-        main_job = queue.jobs.order_by("id").first()
-        if not main_job:
-            return Response(
-                {"detail": "Asigná impresora, material y tiempo estimado antes de confirmar la planificación."},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            queue = (
+                ProductionQueue.objects
+                .select_for_update()
+                .get(id=queue.id, company=self.get_company())
             )
 
-        printer_assigned = getattr(main_job, "printer", None) is not None
-        estimated_minutes = (getattr(main_job, "estimated_minutes", 0) or 0) or (getattr(main_job, "estimated_print_minutes", 0) or 0)
-        has_material = queue.material_reservations.filter(status__in=["active", "partially_consumed"]).exists()
+            previous = queue.status
 
-        if not printer_assigned or estimated_minutes <= 0 or not has_material:
-            return Response(
-                {"detail": "Asigná impresora, material y tiempo estimado antes de confirmar la planificación."},
-                status=status.HTTP_400_BAD_REQUEST,
+            if queue.status == "planned":
+                return Response({
+                    "success": True,
+                    "status": queue.status,
+                    "detail": "La producción ya está planificada.",
+                })
+
+            if queue.status != "pending":
+                return Response(
+                    {
+                        "detail": "Solo se puede confirmar planificación desde una producción pendiente.",
+                        "current_status": queue.status,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            relink_material_reservations_for_queue(queue)
+
+            main_job = get_main_print_job(queue)
+            blockers = []
+
+            if not main_job:
+                blockers.append("main_job")
+            else:
+                if not main_job.printer_id:
+                    blockers.append("printer")
+
+                estimated_minutes = (
+                    (getattr(main_job, "estimated_minutes", 0) or 0)
+                    or (getattr(main_job, "estimated_print_minutes", 0) or 0)
+                )
+
+                if estimated_minutes <= 0:
+                    blockers.append("estimated_time")
+
+            has_material = get_queue_open_material_reservations(queue).exists()
+
+            if not has_material:
+                blockers.append("material")
+
+            if blockers:
+                return Response(
+                    {
+                        "detail": "Faltan datos para confirmar la planificación.",
+                        "blockers": blockers,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            queue.status = "planned"
+            queue.save(update_fields=["status", "updated_at"])
+
+            ProductionEvent.objects.create(
+                queue=queue,
+                event_type="planned",
+                previous_value=previous,
+                new_value=queue.status,
+                description="Planificación confirmada.",
+                created_by=request.user,
             )
 
-        queue.status = "planned"
-        queue.save(update_fields=["status", "updated_at"])
-
-        ProductionEvent.objects.create(
-            queue=queue,
-            event_type="planned",
-            previous_value=previous,
-            new_value=queue.status,
-            description="Planificación confirmada.",
-            created_by=request.user,
-        )
-
-        return Response({"success": True, "status": queue.status})
+        return Response({
+            "success": True,
+            "status": queue.status,
+        })
 
     @action(detail=True, methods=["get"], url_path="material-availability")
     def material_availability(self, request, pk=None):
@@ -557,14 +838,22 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             queue = (
                 ProductionQueue.objects
                 .select_for_update()
-                .get(id=queue.id)
+                .get(id=queue.id, company=self.get_company())
             )
+
+            relink_material_reservations_for_queue(queue)
+            queue.refresh_from_db()
 
             previous = queue.status
 
             if queue.status not in ["planned", "materials_reserved"]:
                 return Response(
-                    {"detail": "La cola debe estar planificada para confirmar materiales."},
+                    {
+                        "detail": (
+                            "La cola debe estar planificada para confirmar materiales."
+                        ),
+                        "current_status": queue.status,
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -572,7 +861,12 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES
             ).exists():
                 return Response(
-                    {"detail": "Asigná al menos un material o reserva antes de confirmar materiales."},
+                    {
+                        "detail": (
+                            "Asigná al menos un material o reserva antes de "
+                            "confirmar materiales."
+                        )
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -608,68 +902,6 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             "status": queue.status,
             "material_availability": availability,
         })
-    @action(detail=True, methods=["post"], url_path="finish-print")
-    def finish_print(self, request, pk=None):
-        queue = self.get_object()
-        previous = queue.status
-
-        if queue.status not in ["in_progress", "postprocess"]:
-            return Response(
-                {"detail": "La cola debe estar en producción para finalizar la impresión."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        now = timezone.now()
-        actual_work_minutes = request.data.get("actual_work_minutes")
-
-        with transaction.atomic():
-            print_jobs = queue.jobs.filter(
-                job_type__in=["print", "printing"],
-            ).exclude(
-                status__in=["finished", "cancelled", "failed"],
-            )
-
-            for job in print_jobs:
-                job_previous = job.status
-                job.status = "finished"
-                job.finished_at = job.finished_at or now
-
-                update_fields = ["status", "finished_at", "updated_at"]
-
-                if actual_work_minutes not in [None, ""]:
-                    job.actual_work_minutes = int(actual_work_minutes)
-                    update_fields.append("actual_work_minutes")
-
-                job.save(update_fields=update_fields)
-
-                ProductionEvent.objects.create(
-                    queue=queue,
-                    job=job,
-                    event_type="finished",
-                    previous_value=job_previous,
-                    new_value=job.status,
-                    created_by=request.user,
-                )
-
-            has_postprocess_job = queue.jobs.filter(
-                job_type__in=["post_process", "postprocess", "sanding", "painting", "assembly"],
-            ).exclude(
-                status__in=["finished", "cancelled", "failed"],
-            ).exists()
-
-            queue.status = "postprocess" if has_postprocess_job else "quality_check"
-            queue.save(update_fields=["status", "updated_at"])
-
-            ProductionEvent.objects.create(
-                queue=queue,
-                event_type="finished",
-                previous_value=previous,
-                new_value=queue.status,
-                description="Impresión finalizada. Se avanza al siguiente paso del flujo.",
-                created_by=request.user,
-            )
-
-        return Response({"success": True, "status": queue.status})
 
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
@@ -679,8 +911,10 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             queue = (
                 ProductionQueue.objects
                 .select_for_update()
-                .get(id=queue.id)
+                .get(id=queue.id, company=self.get_company())
             )
+            relink_material_reservations_for_queue(queue)
+            queue.refresh_from_db()
 
             previous = queue.status
 
@@ -696,11 +930,13 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            main_job = queue.jobs.order_by("id").first()
+            main_job = get_main_print_job(queue)
 
             if not main_job or getattr(main_job, "printer", None) is None:
                 return Response(
-                    {"detail": "Asigná una impresora antes de iniciar la producción."},
+                    {
+                        "detail": "Asigná una impresora antes de iniciar la producción."
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -761,10 +997,123 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             "status": queue.status,
             "material_availability": availability,
         })
+
+    @action(detail=True, methods=["post"], url_path="finish-print")
+    def finish_print(self, request, pk=None):
+        queue = self.get_object()
+        previous = queue.status
+
+        if queue.status not in ["in_progress", "postprocess"]:
+            return Response(
+                {
+                    "detail": (
+                        "La cola debe estar en producción para finalizar la impresión."
+                    ),
+                    "current_status": queue.status,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        now = timezone.now()
+        actual_work_minutes = request.data.get("actual_work_minutes")
+
+        with transaction.atomic():
+            print_jobs = queue.jobs.filter(
+                job_type__in=["print", "printing"],
+            ).exclude(
+                status__in=["finished", "cancelled", "failed"],
+            )
+
+            for job in print_jobs:
+                job_previous = job.status
+                job.status = "finished"
+                job.finished_at = job.finished_at or now
+
+                update_fields = [
+                    "status",
+                    "finished_at",
+                    "updated_at",
+                ]
+
+                if actual_work_minutes not in [None, ""]:
+                    job.actual_work_minutes = int(actual_work_minutes)
+                    update_fields.append("actual_work_minutes")
+
+                job.save(update_fields=update_fields)
+
+                ProductionEvent.objects.create(
+                    queue=queue,
+                    job=job,
+                    event_type="finished",
+                    previous_value=job_previous,
+                    new_value=job.status,
+                    created_by=request.user,
+                )
+
+            has_postprocess_job = queue.jobs.filter(
+                job_type__in=[
+                    "post_process",
+                    "postprocess",
+                    "sanding",
+                    "painting",
+                    "assembly",
+                ],
+            ).exclude(
+                status__in=["finished", "cancelled", "failed"],
+            ).exists()
+
+            queue.status = "postprocess" if has_postprocess_job else "quality_check"
+            queue.save(update_fields=["status", "updated_at"])
+
+            ProductionEvent.objects.create(
+                queue=queue,
+                event_type="finished",
+                previous_value=previous,
+                new_value=queue.status,
+                description="Impresión finalizada. Se avanza al siguiente paso del flujo.",
+                created_by=request.user,
+            )
+
+        return Response({
+            "success": True,
+            "status": queue.status,
+        })
+
     @action(detail=True, methods=["post"], url_path="send-to-quality")
     def send_to_quality(self, request, pk=None):
         queue = self.get_object()
         previous = queue.status
+
+        if queue.status == "quality_check":
+            return Response({
+                "success": True,
+                "status": queue.status,
+                "detail": "La producción ya está en control de calidad.",
+            })
+
+        if queue.status not in ["in_progress", "postprocess", "partially_finished"]:
+            return Response(
+                {
+                    "detail": "La producción debe estar en curso o postproceso para enviarse a calidad.",
+                    "current_status": queue.status,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        open_print_jobs = queue.jobs.filter(
+            job_type__in=["print", "printing"],
+        ).exclude(
+            status__in=["finished", "cancelled", "failed"],
+        )
+
+        if open_print_jobs.exists():
+            return Response(
+                {
+                    "detail": "Hay trabajos de impresión abiertos. Finalizalos antes de enviar a calidad.",
+                    "open_print_jobs": open_print_jobs.count(),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         queue.status = "quality_check"
         queue.save(update_fields=["status", "updated_at"])
@@ -778,7 +1127,10 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
             created_by=request.user,
         )
 
-        return Response({"success": True, "status": queue.status})
+        return Response({
+            "success": True,
+            "status": queue.status,
+        })
 
     @action(detail=True, methods=["post"], url_path="approve-quality")
     def approve_quality(self, request, pk=None):
@@ -786,12 +1138,19 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
 
         if queue.status not in ["quality_check", "postprocess", "partially_finished"]:
             return Response(
-                {"detail": "La cola debe estar en control de calidad para aprobarla."},
+                {
+                    "detail": "La cola debe estar en control de calidad para aprobarla.",
+                    "current_status": queue.status,
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         if queue.quality_checks.filter(result="approved").exists():
-            return Response({"success": True, "status": queue.status, "quality_approved": True})
+            return Response({
+                "success": True,
+                "status": queue.status,
+                "quality_approved": True,
+            })
 
         with transaction.atomic():
             quality_check = QualityCheck.objects.create(
@@ -802,6 +1161,7 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 notes="Aprobado desde el flujo de producción.",
             )
 
+            previous = queue.status
             queue.status = "quality_check"
             queue.save(update_fields=["status", "updated_at"])
 
@@ -809,7 +1169,7 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 queue=queue,
                 event_type="quality_approved",
                 description="Control de calidad aprobado.",
-                previous_value=queue.status,
+                previous_value=previous,
                 new_value=queue.status,
                 created_by=request.user,
             )
@@ -843,21 +1203,27 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
 
         if quantity_completed + quantity_failed > queue.quantity_planned:
             return Response(
-                {"detail": "Completadas + falladas no puede superar la cantidad planificada."},
+                {
+                    "detail": (
+                        "Completadas + falladas no puede superar la cantidad planificada."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        has_approved_quality = queue.quality_checks.filter(result="approved").exists()
+        has_approved_quality = queue.quality_checks.filter(
+            result="approved",
+        ).exists()
 
         if not has_approved_quality:
             return Response(
-                {"detail": "La calidad aprobada es obligatoria para cerrar la producción."},
+                {
+                    "detail": "La calidad aprobada es obligatoria para cerrar la producción."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        open_jobs = queue.jobs.filter(
-            status__in=["pending", "scheduled", "assigned", "ready", "in_progress", "paused", "blocked", "waiting_material", "waiting_approval"],
-        )
+        open_jobs = queue.jobs.filter(status__in=PRODUCTION_OPEN_JOB_STATUSES)
 
         if open_jobs.exists() and not force_close:
             return Response(
@@ -868,8 +1234,26 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        for reservation in queue.material_reservations.select_related("inventory_movement").all():
+            if reservation.inventory_movement_id:
+                movement_quantity = Decimal(
+                    str(getattr(reservation.inventory_movement, "quantity", 0) or 0)
+                )
+
+                if Decimal(str(reservation.consumed_quantity or 0)) <= 0 and movement_quantity > 0:
+                    reservation.consumed_quantity = movement_quantity
+
+                update_production_material_reservation_status(reservation)
+
+                reservation.save(update_fields=[
+                    "consumed_quantity",
+                    "status",
+                    "updated_at",
+                ])
+
         open_reservations = queue.material_reservations.filter(
-            status__in=["active", "partially_consumed"],
+            status__in=PRODUCTION_OPEN_MATERIAL_RESERVATION_STATUSES,
+            inventory_movement__isnull=True,
         )
 
         if open_reservations.exists() and not force_close:
@@ -935,8 +1319,10 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
                 order = queue.order
 
                 if order is not None:
-                    open_queues = order.production_queues.exclude(id=queue.id).exclude(
-                        status__in=["finished", "cancelled"],
+                    open_queues = (
+                        order.production_queues
+                        .exclude(id=queue.id)
+                        .exclude(status__in=["finished", "cancelled"])
                     )
 
                     if not open_queues.exists():
@@ -954,13 +1340,16 @@ class ProductionQueueViewSet(viewsets.ModelViewSet):
         })
 
 
-class ProductionJobViewSet(viewsets.ModelViewSet):
+class ProductionJobViewSet(
+    CompanyScopedViewSetMixin,
+    viewsets.ModelViewSet,
+):
     serializer_class = ProductionJobSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return (
             ProductionJob.objects
+            .filter(queue__company=self.get_company())
             .select_related(
                 "queue",
                 "queue__order",
@@ -981,12 +1370,12 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
                 "material_reservations",
                 "consumptions",
             )
-            .all()
+            .order_by("-created_at", "-id")
         )
 
     def perform_create(self, serializer):
         serializer.save(
-            created_by=self.request.user
+            created_by=self.request.user,
         )
 
     @action(detail=True, methods=["post"], url_path="start")
@@ -998,13 +1387,13 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
                 ProductionJob.objects
                 .select_related("queue")
                 .select_for_update()
-                .get(id=job.id)
+                .get(id=job.id, queue__company=self.get_company())
             )
 
             queue = (
                 ProductionQueue.objects
                 .select_for_update()
-                .get(id=job.queue_id)
+                .get(id=job.queue_id, company=self.get_company())
             )
 
             previous = job.status
@@ -1012,10 +1401,16 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             if queue.status not in ["materials_reserved", "in_progress"]:
                 return Response(
                     {
-                        "detail": (
-                            "Confirmá materiales antes de iniciar trabajos de producción."
-                        ),
+                        "detail": "Confirmá materiales antes de iniciar trabajos de producción.",
                         "queue_status": queue.status,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if job.job_type in ["print", "printing"] and not job.printer_id:
+                return Response(
+                    {
+                        "detail": "Asigná una impresora antes de iniciar este trabajo."
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
@@ -1054,7 +1449,10 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
 
             if queue.status != "in_progress":
                 queue.status = "in_progress"
-                queue.production_started_at = queue.production_started_at or timezone.now()
+                queue.production_started_at = (
+                    queue.production_started_at
+                    or timezone.now()
+                )
                 queue.save(update_fields=[
                     "status",
                     "production_started_at",
@@ -1079,10 +1477,20 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             response["material_availability"] = availability
 
         return Response(response)
+
     @action(detail=True, methods=["post"], url_path="pause")
     def pause(self, request, pk=None):
         job = self.get_object()
         previous = job.status
+
+        if job.status != "in_progress":
+            return Response(
+                {
+                    "detail": "Solo se puede pausar un trabajo en curso.",
+                    "current_status": job.status,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         job.status = "paused"
         job.save(update_fields=[
@@ -1100,12 +1508,24 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             created_by=request.user,
         )
 
-        return Response({"success": True, "status": job.status})
+        return Response({
+            "success": True,
+            "status": job.status,
+        })
 
     @action(detail=True, methods=["post"], url_path="resume")
     def resume(self, request, pk=None):
         job = self.get_object()
         previous = job.status
+
+        if job.status != "paused":
+            return Response(
+                {
+                    "detail": "Solo se puede reanudar un trabajo pausado.",
+                    "current_status": job.status,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         job.status = "in_progress"
         job.save(update_fields=[
@@ -1124,7 +1544,10 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             created_by=request.user,
         )
 
-        return Response({"success": True, "status": job.status})
+        return Response({
+            "success": True,
+            "status": job.status,
+        })
 
     @action(detail=True, methods=["post"], url_path="finish")
     def finish(self, request, pk=None):
@@ -1153,7 +1576,10 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             created_by=request.user,
         )
 
-        return Response({"success": True, "status": job.status})
+        return Response({
+            "success": True,
+            "status": job.status,
+        })
 
     @action(detail=True, methods=["post"], url_path="block")
     def block(self, request, pk=None):
@@ -1181,7 +1607,10 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             created_by=request.user,
         )
 
-        return Response({"success": True, "status": job.status})
+        return Response({
+            "success": True,
+            "status": job.status,
+        })
 
     @action(detail=True, methods=["post"], url_path="close-materials")
     def close_materials(self, request, pk=None):
@@ -1233,10 +1662,48 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
                 )
 
             if reservation.inventory_movement_id:
-                return Response(
-                    {"detail": "Esta reserva ya tiene un movimiento de inventario asociado."},
-                    status=status.HTTP_400_BAD_REQUEST,
+                movement_quantity = Decimal(
+                    str(getattr(reservation.inventory_movement, "quantity", 0) or 0)
                 )
+
+                if Decimal(str(reservation.consumed_quantity or 0)) <= 0 and movement_quantity > 0:
+                    reservation.consumed_quantity = movement_quantity
+
+                update_production_material_reservation_status(reservation)
+
+                reservation.save(update_fields=[
+                    "consumed_quantity",
+                    "status",
+                    "updated_at",
+                ])
+
+                ProductionEvent.objects.get_or_create(
+                    queue=job.queue,
+                    job=job,
+                    event_type="material_consumed",
+                    idempotency_key=(
+                        f"job-{job.id}-reservation-{reservation.id}-already-closed-event"
+                    ),
+                    defaults={
+                        "description": (
+                            "La reserva ya tenía un movimiento de inventario asociado. "
+                            "Se normalizó como material consumido."
+                        ),
+                        "created_by": request.user,
+                    },
+                )
+
+                return Response({
+                    "success": True,
+                    "already_closed": True,
+                    "job_id": job.id,
+                    "reservation_id": reservation.id,
+                    "inventory_movement_id": reservation.inventory_movement_id,
+                    "consumed_quantity": str(reservation.consumed_quantity),
+                    "released_quantity": str(reservation.released_quantity),
+                    "reservation_status": reservation.status,
+                    "detail": "La reserva ya estaba cerrada por un movimiento de inventario.",
+                })
 
             total_closed = consumed_quantity + released_quantity
 
@@ -1334,34 +1801,41 @@ class ProductionJobViewSet(viewsets.ModelViewSet):
             "reservation_status": reservation.status,
         })
 
-class ProductionEventViewSet(viewsets.ModelViewSet):
+
+class ProductionEventViewSet(
+    CompanyScopedViewSetMixin,
+    viewsets.ModelViewSet,
+):
     serializer_class = ProductionEventSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return (
             ProductionEvent.objects
+            .filter(queue__company=self.get_company())
             .select_related(
                 "queue",
                 "job",
                 "created_by",
             )
-            .all()
+            .order_by("-created_at", "-id")
         )
 
     def perform_create(self, serializer):
         serializer.save(
-            created_by=self.request.user
+            created_by=self.request.user,
         )
 
 
-class ProductionFailureViewSet(viewsets.ModelViewSet):
+class ProductionFailureViewSet(
+    CompanyScopedViewSetMixin,
+    viewsets.ModelViewSet,
+):
     serializer_class = ProductionFailureSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return (
             ProductionFailure.objects
+            .filter(queue__company=self.get_company())
             .select_related(
                 "queue",
                 "job",
@@ -1369,12 +1843,12 @@ class ProductionFailureViewSet(viewsets.ModelViewSet):
                 "reported_by",
                 "reprint_queue",
             )
-            .all()
+            .order_by("-created_at", "-id")
         )
 
     def perform_create(self, serializer):
         failure = serializer.save(
-            reported_by=self.request.user
+            reported_by=self.request.user,
         )
 
         ProductionEvent.objects.create(
@@ -1386,13 +1860,21 @@ class ProductionFailureViewSet(viewsets.ModelViewSet):
         )
 
 
-class ProductionMaterialReservationViewSet(viewsets.ModelViewSet):
+class ProductionMaterialReservationViewSet(
+    CompanyScopedViewSetMixin,
+    viewsets.ModelViewSet,
+):
     serializer_class = ProductionMaterialReservationSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        company = self.get_company()
+
         return (
             ProductionMaterialReservation.objects
+            .filter(
+                Q(queue__company=company) |
+                Q(job__queue__company=company)
+            )
             .select_related(
                 "queue",
                 "job",
@@ -1402,22 +1884,46 @@ class ProductionMaterialReservationViewSet(viewsets.ModelViewSet):
                 "inventory_movement",
                 "created_by",
             )
-            .all()
+            .order_by("-created_at", "-id")
         )
 
     def perform_create(self, serializer):
+        job = serializer.validated_data.get("job")
+
         serializer.save(
-            created_by=self.request.user
+            queue=job.queue if job else None,
+            created_by=self.request.user,
+        )
+
+    def perform_update(self, serializer):
+        job = serializer.validated_data.get("job") or serializer.instance.job
+
+        serializer.save(
+            queue=job.queue if job else serializer.instance.queue,
+        )
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {
+                "detail": (
+                    "No se puede eliminar una reserva de producción. "
+                    "Consumila, liberala o cancelala mediante una acción trazable."
+                )
+            },
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
 
-class ProductionConsumptionViewSet(viewsets.ModelViewSet):
+class ProductionConsumptionViewSet(
+    CompanyScopedViewSetMixin,
+    viewsets.ModelViewSet,
+):
     serializer_class = ProductionConsumptionSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return (
             ProductionConsumption.objects
+            .filter(queue__company=self.get_company())
             .select_related(
                 "queue",
                 "job",
@@ -1426,33 +1932,36 @@ class ProductionConsumptionViewSet(viewsets.ModelViewSet):
                 "inventory_movement",
                 "created_by",
             )
-            .all()
+            .order_by("-created_at", "-id")
         )
 
     def perform_create(self, serializer):
         serializer.save(
-            created_by=self.request.user
+            created_by=self.request.user,
         )
 
 
-class QualityCheckViewSet(viewsets.ModelViewSet):
+class QualityCheckViewSet(
+    CompanyScopedViewSetMixin,
+    viewsets.ModelViewSet,
+):
     serializer_class = QualityCheckSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return (
             QualityCheck.objects
+            .filter(queue__company=self.get_company())
             .select_related(
                 "queue",
                 "job",
                 "checked_by",
             )
-            .all()
+            .order_by("-created_at", "-id")
         )
 
     def perform_create(self, serializer):
         quality_check = serializer.save(
-            checked_by=self.request.user
+            checked_by=self.request.user,
         )
 
         if quality_check.result == "approved":

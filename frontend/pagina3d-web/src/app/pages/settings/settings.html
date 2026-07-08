@@ -1,315 +1,881 @@
 <section class="settings-page">
 
-  <header class="page-header">
-
+  <header class="settings-header">
     <div>
+      <span class="eyebrow">Sistema</span>
       <h1>Configuración</h1>
-      <p>Configura los aspectos clave de tu empresa y sistema.</p>
+      <p>Datos de empresa, reglas comerciales, documentos, operación e integraciones base.</p>
     </div>
 
-    <button class="help-button">
-      Centro de ayuda
-    </button>
-
+    <div class="header-actions">
+      <button class="btn secondary" type="button" (click)="setupDefaults()" [disabled]="saving">
+        {{ saving ? 'Verificando...' : 'Verificar defaults' }}
+      </button>
+      <button class="btn primary" type="button" (click)="openCompanyDrawer()" [disabled]="!companySettings">
+        Editar empresa
+      </button>
+    </div>
   </header>
 
-  <!-- EMPRESA -->
+  @if (errorMessage) {
+    <div class="message error">{{ errorMessage }}</div>
+  }
 
-  <section class="settings-section">
+  @if (successMessage) {
+    <div class="message success">{{ successMessage }}</div>
+  }
 
-    <h2>Empresa</h2>
+  @if (loading) {
+    <div class="loading-card">Cargando configuración...</div>
+  } @else {
 
-    <div class="cards-grid four">
+    <section class="kpi-grid">
+      <article class="kpi-card">
+        <span class="kpi-icon purple">🏢</span>
+        <small>Empresa</small>
+        <strong>{{ companySettings?.display_name || 'Sin definir' }}</strong>
+        <em>{{ companySettings?.tax_id || 'CUIT pendiente' }}</em>
+      </article>
 
-      <article class="card">
+      <article class="kpi-card">
+        <span class="kpi-icon green">💱</span>
+        <small>Moneda principal</small>
+        <strong>{{ primaryCurrency()?.code || companySettings?.default_currency || 'ARS' }}</strong>
+        <em>{{ primaryCurrency()?.name || 'Configuración monetaria' }}</em>
+      </article>
 
-        <h3>Empresa</h3>
+      <article class="kpi-card">
+        <span class="kpi-icon blue">⚡</span>
+        <small>Costo energía</small>
+        <strong>{{ money(companySettings?.electricity_cost_per_kwh) }}</strong>
+        <em>por kWh para impresoras</em>
+      </article>
 
-        <div class="company-card">
+      <article class="kpi-card">
+        <span class="kpi-icon orange">📋</span>
+        <small>Validez presupuesto</small>
+        <strong>{{ companySettings?.default_quote_valid_days || 0 }} días</strong>
+        <em>{{ companySettings?.default_quote_close_probability || 0 }}% prob. cierre</em>
+      </article>
+    </section>
 
-          <div class="company-logo">
-            P3D
+    <nav class="settings-tabs">
+      <button type="button" [class.active]="activeTab === 'general'" (click)="setTab('general')">General</button>
+      <button type="button" [class.active]="activeTab === 'commercial'" (click)="setTab('commercial')">Comercial / PDF</button>
+      <button type="button" [class.active]="activeTab === 'money'" (click)="setTab('money')">Monedas e impuestos</button>
+      <button type="button" [class.active]="activeTab === 'operation'" (click)="setTab('operation')">Operación</button>
+      <button type="button" [class.active]="activeTab === 'integrations'" (click)="setTab('integrations')">Integraciones</button>
+      <button type="button" [class.active]="activeTab === 'notifications'" (click)="setTab('notifications')">Alertas</button>
+      <button type="button" [class.active]="activeTab === 'users'" (click)="setTab('users')">Usuarios</button>
+    </nav>
+
+    @if (activeTab === 'general') {
+      <main class="settings-layout">
+        <section class="panel wide-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Empresa</h2>
+              <p>Información visible en documentos, presupuestos y paneles internos.</p>
+            </div>
+            <button class="mini-btn" type="button" (click)="openCompanyDrawer()">Editar</button>
           </div>
 
+          <div class="company-summary">
+            <div class="company-logo">
+              {{ (companySettings?.display_name || 'P3D').slice(0, 3).toUpperCase() }}
+            </div>
+
+            <div class="summary-grid">
+              <div>
+                <small>Nombre comercial</small>
+                <strong>{{ companySettings?.display_name || '-' }}</strong>
+              </div>
+              <div>
+                <small>Razón social</small>
+                <strong>{{ companySettings?.legal_name || '-' }}</strong>
+              </div>
+              <div>
+                <small>CUIT</small>
+                <strong>{{ companySettings?.tax_id || '-' }}</strong>
+              </div>
+              <div>
+                <small>Email</small>
+                <strong>{{ companySettings?.email || '-' }}</strong>
+              </div>
+              <div>
+                <small>Teléfono</small>
+                <strong>{{ companySettings?.phone || '-' }}</strong>
+              </div>
+              <div>
+                <small>Web</small>
+                <strong>{{ companySettings?.website || '-' }}</strong>
+              </div>
+              <div class="span-2">
+                <small>Dirección</small>
+                <strong>{{ companySettings?.address || '-' }} · {{ companySettings?.city || '-' }}, {{ companySettings?.province || '-' }}</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side-stack">
+          <section class="panel compact-panel">
+            <h3>Preferencias regionales</h3>
+            <div class="info-row">
+              <span>Idioma</span>
+              <strong>{{ languageLabel(companySettings?.language) }}</strong>
+            </div>
+            <div class="info-row">
+              <span>Zona horaria</span>
+              <strong>{{ timezoneLabel(companySettings?.timezone) }}</strong>
+            </div>
+            <div class="info-row">
+              <span>País</span>
+              <strong>{{ companySettings?.country || '-' }}</strong>
+            </div>
+          </section>
+
+          <section class="panel compact-panel">
+            <h3>Reglas operativas</h3>
+            <div class="check-row">
+              <span>Crear producción al confirmar pedido</span>
+              <b [class.on]="companySettings?.auto_create_production_on_order">{{ companySettings?.auto_create_production_on_order ? 'Sí' : 'No' }}</b>
+            </div>
+            <div class="check-row">
+              <span>Exigir reserva de material</span>
+              <b [class.on]="companySettings?.require_material_reservation_before_printing">{{ companySettings?.require_material_reservation_before_printing ? 'Sí' : 'No' }}</b>
+            </div>
+            <div class="check-row">
+              <span>Control de calidad previo</span>
+              <b [class.on]="companySettings?.require_quality_check_before_delivery">{{ companySettings?.require_quality_check_before_delivery ? 'Sí' : 'No' }}</b>
+            </div>
+          </section>
+        </aside>
+      </main>
+    }
+
+    @if (activeTab === 'commercial') {
+      <main class="settings-layout">
+        <section class="panel wide-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Reglas comerciales</h2>
+              <p>Valores por defecto para presupuestos, pedidos y clientes nuevos.</p>
+            </div>
+            <button class="mini-btn" type="button" (click)="openCompanyDrawer()">Editar</button>
+          </div>
+
+          <div class="commercial-cards">
+            <div>
+              <small>Condición de venta por defecto</small>
+              <strong>{{ saleTypeLabel(companySettings?.default_sale_type) }}</strong>
+            </div>
+            <div>
+              <small>Lista de precios por defecto</small>
+              <strong>{{ priceListLabel(companySettings?.default_price_list_type) }}</strong>
+            </div>
+            <div>
+              <small>Validez de presupuesto</small>
+              <strong>{{ companySettings?.default_quote_valid_days || 0 }} días</strong>
+            </div>
+            <div>
+              <small>Probabilidad de cierre inicial</small>
+              <strong>{{ companySettings?.default_quote_close_probability || 0 }}%</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel wide-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Documentos y PDF</h2>
+              <p>Prefijos, textos legales y qué información se muestra al cliente.</p>
+            </div>
+            <button class="mini-btn" type="button" (click)="openDocumentsDrawer()">Editar</button>
+          </div>
+
+          <div class="summary-grid documents-grid">
+            <div>
+              <small>Prefijo presupuestos</small>
+              <strong>{{ documentSettings?.quote_prefix }}</strong>
+            </div>
+            <div>
+              <small>Prefijo pedidos</small>
+              <strong>{{ documentSettings?.order_prefix }}</strong>
+            </div>
+            <div>
+              <small>Prefijo facturas</small>
+              <strong>{{ documentSettings?.invoice_prefix }}</strong>
+            </div>
+            <div>
+              <small>Prefijo recibos</small>
+              <strong>{{ documentSettings?.receipt_prefix }}</strong>
+            </div>
+            <div class="span-2">
+              <small>Texto legal / condiciones</small>
+              <strong>{{ documentSettings?.quote_terms || '-' }}</strong>
+            </div>
+            <div class="span-2">
+              <small>Pie de documento</small>
+              <strong>{{ documentSettings?.footer_text || '-' }}</strong>
+            </div>
+          </div>
+        </section>
+      </main>
+    }
+
+    @if (activeTab === 'money') {
+      <main class="two-panel-layout">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Monedas</h2>
+              <p>{{ activeCurrenciesCount() }} activas</p>
+            </div>
+            <button class="mini-btn" type="button" (click)="openCurrencyDrawer()">+ Moneda</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Moneda</th>
+                  <th>Código</th>
+                  <th>Símbolo</th>
+                  <th>Cambio</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (currency of currencies; track currency.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ currency.name }}</strong>
+                      @if (currency.is_primary) { <span class="tag primary-tag">Principal</span> }
+                    </td>
+                    <td>{{ currency.code }}</td>
+                    <td>{{ currency.symbol }}</td>
+                    <td>{{ currency.exchange_rate }}</td>
+                    <td><span class="status-pill" [class.inactive]="!currency.active">{{ currency.active ? 'Activa' : 'Inactiva' }}</span></td>
+                    <td class="row-actions">
+                      @if (!currency.is_primary) {
+                        <button type="button" (click)="setPrimaryCurrency(currency)">Principal</button>
+                      }
+                      <button type="button" (click)="openCurrencyDrawer(currency)">Editar</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Impuestos</h2>
+              <p>{{ activeTaxesCount() }} activos</p>
+            </div>
+            <button class="mini-btn" type="button" (click)="openTaxDrawer()">+ Impuesto</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Impuesto</th>
+                  <th>Alícuota</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (tax of taxes; track tax.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ tax.name }}</strong>
+                      @if (tax.is_default) { <span class="tag primary-tag">Default</span> }
+                    </td>
+                    <td>{{ percent(tax.rate) }}</td>
+                    <td><span class="status-pill" [class.inactive]="!tax.active">{{ tax.active ? 'Activo' : 'Inactivo' }}</span></td>
+                    <td class="row-actions">
+                      @if (!tax.is_default) {
+                        <button type="button" (click)="setDefaultTax(tax)">Default</button>
+                      }
+                      <button type="button" (click)="openTaxDrawer(tax)">Editar</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    }
+
+    @if (activeTab === 'operation') {
+      <main class="settings-layout">
+        <section class="panel wide-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Almacenes</h2>
+              <p>Ubicaciones lógicas para inventario, insumos y producto terminado.</p>
+            </div>
+            <button class="mini-btn" type="button" (click)="openWarehouseDrawer()">+ Almacén</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Almacén</th>
+                  <th>Ubicación</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (warehouse of warehouses; track warehouse.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ warehouse.name }}</strong>
+                      @if (warehouse.is_default) { <span class="tag primary-tag">Default</span> }
+                    </td>
+                    <td>{{ warehouse.location || '-' }}</td>
+                    <td><span class="status-pill" [class.inactive]="!warehouse.active">{{ warehouse.active ? 'Activo' : 'Inactivo' }}</span></td>
+                    <td class="row-actions">
+                      @if (!warehouse.is_default) {
+                        <button type="button" (click)="setDefaultWarehouse(warehouse)">Default</button>
+                      }
+                      <button type="button" (click)="openWarehouseDrawer(warehouse)">Editar</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="side-stack">
+          <section class="panel compact-panel">
+            <h3>Costos operativos</h3>
+            <div class="info-row">
+              <span>Costo kWh</span>
+              <strong>{{ money(companySettings?.electricity_cost_per_kwh) }}</strong>
+            </div>
+            <p class="helper-text">Este valor se usa para estimar costo de energía en impresoras.</p>
+          </section>
+
+          <section class="panel compact-panel">
+            <h3>Numeración visible</h3>
+            <div class="info-row">
+              <span>Presupuestos</span>
+              <strong>{{ documentSettings?.quote_prefix }}-000001</strong>
+            </div>
+            <div class="info-row">
+              <span>Pedidos</span>
+              <strong>{{ documentSettings?.order_prefix }}-000001</strong>
+            </div>
+            <div class="info-row">
+              <span>Facturas</span>
+              <strong>{{ documentSettings?.invoice_prefix }}-000001</strong>
+            </div>
+          </section>
+        </aside>
+      </main>
+    }
+
+    @if (activeTab === 'integrations') {
+      <section class="cards-grid">
+        @for (integration of integrations; track integration.id) {
+          <article class="integration-card">
+            <div class="integration-top">
+              <div>
+                <h3>{{ integration.name }}</h3>
+                <p>{{ integration.code }}</p>
+              </div>
+              <span class="status-pill" [class.inactive]="!integration.enabled">
+                {{ integration.enabled ? 'Habilitada' : 'Deshabilitada' }}
+              </span>
+            </div>
+
+            <div class="info-row">
+              <span>Estado</span>
+              <strong>{{ integration.status_label || integration.status }}</strong>
+            </div>
+
+            <p class="note-text">{{ integration.notes || 'Sin notas de configuración.' }}</p>
+
+            <div class="card-actions">
+              <button class="mini-btn" type="button" (click)="toggleIntegration(integration)">
+                {{ integration.enabled ? 'Deshabilitar' : 'Habilitar' }}
+              </button>
+              <button class="mini-btn ghost" type="button" (click)="openIntegrationDrawer(integration)">Editar</button>
+            </div>
+          </article>
+        }
+      </section>
+    }
+
+    @if (activeTab === 'notifications') {
+      <main class="two-panel-layout">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Notificaciones</h2>
+              <p>{{ enabledNotificationsCount() }} activas</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Evento</th>
+                  <th>Canal</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (notification of notificationPreferences; track notification.id) {
+                  <tr>
+                    <td><strong>{{ notification.event_label || notification.event }}</strong></td>
+                    <td>{{ notification.channel_label || notification.channel }}</td>
+                    <td><span class="status-pill" [class.inactive]="!notification.enabled">{{ notification.enabled ? 'Activa' : 'Inactiva' }}</span></td>
+                    <td class="row-actions">
+                      <button type="button" (click)="toggleNotification(notification)">{{ notification.enabled ? 'Apagar' : 'Encender' }}</button>
+                      <button type="button" (click)="openNotificationDrawer(notification)">Editar</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Automatizaciones</h2>
+              <p>{{ enabledAutomationsCount() }} activas</p>
+            </div>
+          </div>
+
+          <div class="automation-list">
+            @for (automation of automations; track automation.id) {
+              <article class="automation-item">
+                <div>
+                  <h3>{{ automation.name }}</h3>
+                  <p>{{ automation.description || '-' }}</p>
+                  <small>{{ automation.trigger || '-' }} → {{ automation.action || '-' }}</small>
+                </div>
+                <div class="automation-actions">
+                  <span class="status-pill" [class.inactive]="!automation.enabled">{{ automation.enabled ? 'Activa' : 'Inactiva' }}</span>
+                  <button type="button" (click)="toggleAutomation(automation)">{{ automation.enabled ? 'Apagar' : 'Encender' }}</button>
+                  <button type="button" (click)="openAutomationDrawer(automation)">Editar</button>
+                </div>
+              </article>
+            }
+          </div>
+        </section>
+      </main>
+    }
+
+    @if (activeTab === 'users') {
+      <section class="panel">
+        <div class="panel-head">
           <div>
-
-            <label>Nombre comercial</label>
-            <strong>{{ company.name }}</strong>
-
-            <label>Razón social</label>
-            <strong>{{ company.legal_name }}</strong>
-
-            <label>CUIT</label>
-            <strong>{{ company.tax_id }}</strong>
-
+            <h2>Usuarios y roles</h2>
+            <p>Vista de usuarios asociados a la empresa. La gestión avanzada queda para el módulo de empleados/roles.</p>
           </div>
-
         </div>
 
-        <button class="card-button">
-          Editar información
-        </button>
-
-      </article>
-
-      <article class="card">
-
-        <h3>Idioma</h3>
-
-        <select>
-          <option>{{ language }}</option>
-        </select>
-
-      </article>
-
-      <article class="card">
-
-        <h3>Monedas habilitadas</h3>
-
-        <table>
-
-          <thead>
-            <tr>
-              <th>Moneda</th>
-              <th>Símbolo</th>
-            </tr>
-          </thead>
-
-          <tbody>
-
-            @for(currency of currencies; track currency.name) {
-
+        <div class="table-wrap">
+          <table>
+            <thead>
               <tr>
-                <td>{{ currency.name }}</td>
-                <td>{{ currency.symbol }}</td>
+                <th>Usuario</th>
+                <th>Email</th>
+                <th>Rol</th>
+                <th>Estado</th>
               </tr>
-
-            }
-
-          </tbody>
-
-        </table>
-
-        <button class="card-button">
-          Gestionar monedas
-        </button>
-
-      </article>
-
-      <article class="card">
-
-        <h3>Impuestos</h3>
-
-        <table>
-
-          <thead>
-            <tr>
-              <th>Impuesto</th>
-              <th>Alícuota</th>
-            </tr>
-          </thead>
-
-          <tbody>
-
-            @for(tax of taxes; track tax.name) {
-
-              <tr>
-                <td>{{ tax.name }}</td>
-                <td>{{ tax.value }}</td>
-              </tr>
-
-            }
-
-          </tbody>
-
-        </table>
-
-        <button class="card-button">
-          Ver impuestos
-        </button>
-
-      </article>
-
-    </div>
-
-  </section>
-
-  <!-- OPERACION -->
-
-  <section class="settings-section">
-
-    <h2>Operación</h2>
-
-    <div class="cards-grid three">
-
-      <article class="card">
-
-        <h3>Almacenes</h3>
-
-        <table>
-
-          <thead>
-            <tr>
-              <th>Almacén</th>
-              <th>Ubicación</th>
-            </tr>
-          </thead>
-
-          <tbody>
-
-            @for(warehouse of warehouses; track warehouse.name) {
-
-              <tr>
-                <td>{{ warehouse.name }}</td>
-                <td>{{ warehouse.location }}</td>
-              </tr>
-
-            }
-
-          </tbody>
-
-        </table>
-
-        <button class="card-button">
-          Gestionar almacenes
-        </button>
-
-      </article>
-
-      <article class="card">
-
-        <h3>Numeración</h3>
-
-        <table>
-          <tbody>
-            <tr>
-              <td>Pedidos</td>
-              <td>PED-000001</td>
-            </tr>
-
-            <tr>
-              <td>Presupuestos</td>
-              <td>PRE-000001</td>
-            </tr>
-
-            <tr>
-              <td>Facturas</td>
-              <td>FAC-000001</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <button class="card-button">
-          Editar numeración
-        </button>
-
-      </article>
-
-      <article class="card">
-
-        <h3>Usuarios y roles</h3>
-
-        <table>
-
-          <thead>
-            <tr>
-              <th>Usuario</th>
-              <th>Rol</th>
-            </tr>
-          </thead>
-
-          <tbody>
-
-            @for(user of users; track user.name) {
-
-              <tr>
-                <td>{{ user.name }}</td>
-                <td>{{ user.role }}</td>
-              </tr>
-
-            }
-
-          </tbody>
-
-        </table>
-
-        <button class="card-button">
-          Gestionar usuarios
-        </button>
-
-      </article>
-
-    </div>
-
-  </section>
-
-  <!-- CONECTIVIDAD -->
-
-  <section class="settings-section">
-
-    <h2>Conectividad</h2>
-
-    <div class="cards-grid four">
-
-      <article class="card">
-        <h3>Integraciones</h3>
-
-        <ul>
-          <li>Mercado Pago</li>
-          <li>Google Drive</li>
-          <li>WhatsApp</li>
-          <li>SMTP</li>
-        </ul>
-
-        <button class="card-button">
-          Gestionar integraciones
-        </button>
-      </article>
-
-      <article class="card">
-        <h3>Notificaciones</h3>
-
-        <ul>
-          <li>Email</li>
-          <li>WhatsApp</li>
-          <li>Alertas sistema</li>
-        </ul>
-
-        <button class="card-button">
-          Configurar notificaciones
-        </button>
-      </article>
-
-      <article class="card">
-        <h3>Automatizaciones</h3>
-
-        <ul>
-          <li>Stock bajo</li>
-          <li>Presupuesto aprobado</li>
-          <li>Pedido entregado</li>
-        </ul>
-
-        <button class="card-button">
-          Gestionar automatizaciones
-        </button>
-      </article>
-
-      <article class="card">
-        <h3>API</h3>
-
-        <p>Clave API</p>
-
-        <code>
-          pk_live_************************
-        </code>
-
-        <button class="card-button">
-          Gestionar API
-        </button>
-      </article>
-
-    </div>
-
-  </section>
+            </thead>
+            <tbody>
+              @for (user of users; track user.id) {
+                <tr>
+                  <td><strong>{{ user.full_name || user.username }}</strong></td>
+                  <td>{{ user.email || '-' }}</td>
+                  <td>{{ user.role }}</td>
+                  <td><span class="status-pill" [class.inactive]="!user.is_active">{{ user.is_active ? 'Activo' : 'Inactivo' }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  }
+
+  @if (activeDrawer !== 'none') {
+    <div class="drawer-backdrop" (click)="closeDrawer()"></div>
+
+    <aside class="settings-drawer">
+      <header class="drawer-header">
+        <div>
+          <span>Configuración</span>
+          <h2>{{ drawerTitle() }}</h2>
+        </div>
+        <button type="button" (click)="closeDrawer()">×</button>
+      </header>
+
+      <div class="drawer-content">
+
+        @if (activeDrawer === 'company') {
+          <form class="drawer-form" (ngSubmit)="saveCompany()">
+            <label>Nombre comercial
+              <input name="display_name" [(ngModel)]="companyForm.display_name" />
+            </label>
+
+            <label>Razón social
+              <input name="legal_name" [(ngModel)]="companyForm.legal_name" />
+            </label>
+
+            <label>CUIT
+              <input name="tax_id" [(ngModel)]="companyForm.tax_id" />
+            </label>
+
+            <label>Email
+              <input name="email" type="email" [(ngModel)]="companyForm.email" />
+            </label>
+
+            <label>Teléfono
+              <input name="phone" [(ngModel)]="companyForm.phone" />
+            </label>
+
+            <label>Web
+              <input name="website" [(ngModel)]="companyForm.website" />
+            </label>
+
+            <label>Dirección
+              <input name="address" [(ngModel)]="companyForm.address" />
+            </label>
+
+            <div class="form-grid two">
+              <label>Ciudad
+                <input name="city" [(ngModel)]="companyForm.city" />
+              </label>
+
+              <label>Provincia
+                <input name="province" [(ngModel)]="companyForm.province" />
+              </label>
+            </div>
+
+            <div class="form-grid two">
+              <label>Idioma
+                <select name="language" [(ngModel)]="companyForm.language">
+                  <option value="es-AR">Español (Argentina)</option>
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+
+              <label>Zona horaria
+                <select name="timezone" [(ngModel)]="companyForm.timezone">
+                  <option value="America/Argentina/Cordoba">Argentina / Córdoba</option>
+                  <option value="America/Argentina/Buenos_Aires">Argentina / Buenos Aires</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-grid two">
+              <label>Moneda default
+                <input name="default_currency" [(ngModel)]="companyForm.default_currency" />
+              </label>
+
+              <label>Símbolo
+                <input name="currency_symbol" [(ngModel)]="companyForm.currency_symbol" />
+              </label>
+            </div>
+
+            <label>Costo kWh
+              <input name="electricity_cost_per_kwh" type="number" step="0.01" [(ngModel)]="companyForm.electricity_cost_per_kwh" />
+            </label>
+
+            <div class="form-grid two">
+              <label>Condición de venta default
+                <select name="default_sale_type" [(ngModel)]="companyForm.default_sale_type">
+                  <option value="cash">Contado</option>
+                  <option value="deposit">Seña + saldo</option>
+                  <option value="account">Cuenta corriente</option>
+                  <option value="consignment">Consignación</option>
+                </select>
+              </label>
+
+              <label>Lista default
+                <select name="default_price_list_type" [(ngModel)]="companyForm.default_price_list_type">
+                  <option value="general">Lista general</option>
+                  <option value="reseller">Revendedor</option>
+                  <option value="wholesale">Mayorista</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-grid two">
+              <label>Validez presupuesto días
+                <input name="default_quote_valid_days" type="number" [(ngModel)]="companyForm.default_quote_valid_days" />
+              </label>
+
+              <label>Probabilidad cierre %
+                <input name="default_quote_close_probability" type="number" min="0" max="100" [(ngModel)]="companyForm.default_quote_close_probability" />
+              </label>
+            </div>
+
+            <label class="checkbox-line">
+              <input name="auto_create_production_on_order" type="checkbox" [(ngModel)]="companyForm.auto_create_production_on_order" />
+              Crear producción automáticamente al confirmar pedido
+            </label>
+
+            <label class="checkbox-line">
+              <input name="require_material_reservation_before_printing" type="checkbox" [(ngModel)]="companyForm.require_material_reservation_before_printing" />
+              Exigir reserva de material antes de imprimir
+            </label>
+
+            <label class="checkbox-line">
+              <input name="require_quality_check_before_delivery" type="checkbox" [(ngModel)]="companyForm.require_quality_check_before_delivery" />
+              Exigir control de calidad antes de entregar
+            </label>
+
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">{{ saving ? 'Guardando...' : 'Guardar' }}</button>
+            </footer>
+          </form>
+        }
+
+        @if (activeDrawer === 'documents') {
+          <form class="drawer-form" (ngSubmit)="saveDocuments()">
+            <div class="form-grid two">
+              <label>Prefijo presupuesto
+                <input name="quote_prefix" [(ngModel)]="documentForm.quote_prefix" />
+              </label>
+              <label>Prefijo pedido
+                <input name="order_prefix" [(ngModel)]="documentForm.order_prefix" />
+              </label>
+            </div>
+
+            <div class="form-grid two">
+              <label>Prefijo factura
+                <input name="invoice_prefix" [(ngModel)]="documentForm.invoice_prefix" />
+              </label>
+              <label>Prefijo recibo
+                <input name="receipt_prefix" [(ngModel)]="documentForm.receipt_prefix" />
+              </label>
+            </div>
+
+            <label>Título presupuesto
+              <input name="quote_title" [(ngModel)]="documentForm.quote_title" />
+            </label>
+
+            <label>Título orden de trabajo
+              <input name="order_title" [(ngModel)]="documentForm.order_title" />
+            </label>
+
+            <label>Condiciones del presupuesto
+              <textarea name="quote_terms" [(ngModel)]="documentForm.quote_terms"></textarea>
+            </label>
+
+            <label>Pie de documento
+              <textarea name="footer_text" [(ngModel)]="documentForm.footer_text"></textarea>
+            </label>
+
+            <label class="checkbox-line">
+              <input name="show_company_logo" type="checkbox" [(ngModel)]="documentForm.show_company_logo" />
+              Mostrar logo de empresa
+            </label>
+
+            <label class="checkbox-line">
+              <input name="show_client_tax_id" type="checkbox" [(ngModel)]="documentForm.show_client_tax_id" />
+              Mostrar DNI/CUIT del cliente
+            </label>
+
+            <label class="checkbox-line">
+              <input name="show_filament_brand_to_client" type="checkbox" [(ngModel)]="documentForm.show_filament_brand_to_client" />
+              Mostrar marca de filamento al cliente
+            </label>
+
+            <label class="checkbox-line danger-check">
+              <input name="show_internal_costs" type="checkbox" [(ngModel)]="documentForm.show_internal_costs" />
+              Mostrar costos internos en documentos
+            </label>
+
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">{{ saving ? 'Guardando...' : 'Guardar' }}</button>
+            </footer>
+          </form>
+        }
+
+        @if (activeDrawer === 'currency') {
+          <form class="drawer-form" (ngSubmit)="saveCurrency()">
+            <label>Nombre
+              <input name="currency_name" [(ngModel)]="currencyForm.name" required />
+            </label>
+            <div class="form-grid two">
+              <label>Código
+                <input name="currency_code" [(ngModel)]="currencyForm.code" required />
+              </label>
+              <label>Símbolo
+                <input name="currency_symbol" [(ngModel)]="currencyForm.symbol" required />
+              </label>
+            </div>
+            <label>Tipo de cambio
+              <input name="currency_exchange_rate" type="number" step="0.0001" [(ngModel)]="currencyForm.exchange_rate" />
+            </label>
+            <label class="checkbox-line">
+              <input name="currency_primary" type="checkbox" [(ngModel)]="currencyForm.is_primary" />
+              Moneda principal
+            </label>
+            <label class="checkbox-line">
+              <input name="currency_active" type="checkbox" [(ngModel)]="currencyForm.active" />
+              Activa
+            </label>
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">Guardar</button>
+            </footer>
+          </form>
+        }
+
+        @if (activeDrawer === 'tax') {
+          <form class="drawer-form" (ngSubmit)="saveTax()">
+            <label>Nombre
+              <input name="tax_name" [(ngModel)]="taxForm.name" required />
+            </label>
+            <label>Alícuota %
+              <input name="tax_rate" type="number" step="0.01" [(ngModel)]="taxForm.rate" />
+            </label>
+            <label>Notas
+              <textarea name="tax_notes" [(ngModel)]="taxForm.notes"></textarea>
+            </label>
+            <label class="checkbox-line">
+              <input name="tax_default" type="checkbox" [(ngModel)]="taxForm.is_default" />
+              Impuesto por defecto
+            </label>
+            <label class="checkbox-line">
+              <input name="tax_active" type="checkbox" [(ngModel)]="taxForm.active" />
+              Activo
+            </label>
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">Guardar</button>
+            </footer>
+          </form>
+        }
+
+        @if (activeDrawer === 'warehouse') {
+          <form class="drawer-form" (ngSubmit)="saveWarehouse()">
+            <label>Nombre
+              <input name="warehouse_name" [(ngModel)]="warehouseForm.name" required />
+            </label>
+            <label>Ubicación
+              <input name="warehouse_location" [(ngModel)]="warehouseForm.location" />
+            </label>
+            <label>Notas
+              <textarea name="warehouse_notes" [(ngModel)]="warehouseForm.notes"></textarea>
+            </label>
+            <label class="checkbox-line">
+              <input name="warehouse_default" type="checkbox" [(ngModel)]="warehouseForm.is_default" />
+              Almacén por defecto
+            </label>
+            <label class="checkbox-line">
+              <input name="warehouse_active" type="checkbox" [(ngModel)]="warehouseForm.active" />
+              Activo
+            </label>
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">Guardar</button>
+            </footer>
+          </form>
+        }
+
+        @if (activeDrawer === 'integration') {
+          <form class="drawer-form" (ngSubmit)="saveIntegration()">
+            <label>Nombre
+              <input name="integration_name" [(ngModel)]="integrationForm.name" />
+            </label>
+            <label>Código
+              <input name="integration_code" [(ngModel)]="integrationForm.code" disabled />
+            </label>
+            <label>Estado
+              <select name="integration_status" [(ngModel)]="integrationForm.status">
+                <option value="not_configured">No configurada</option>
+                <option value="configured">Configurada</option>
+                <option value="connected">Conectada</option>
+                <option value="error">Con error</option>
+              </select>
+            </label>
+            <label>Notas
+              <textarea name="integration_notes" [(ngModel)]="integrationForm.notes"></textarea>
+            </label>
+            <label class="checkbox-line">
+              <input name="integration_enabled" type="checkbox" [(ngModel)]="integrationForm.enabled" />
+              Habilitada
+            </label>
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">Guardar</button>
+            </footer>
+          </form>
+        }
+
+        @if (activeDrawer === 'notification') {
+          <form class="drawer-form" (ngSubmit)="saveNotification()">
+            <label>Evento
+              <input name="notification_event" [ngModel]="selectedNotification?.event_label || selectedNotification?.event" disabled />
+            </label>
+            <label>Canal
+              <input name="notification_channel" [ngModel]="selectedNotification?.channel_label || selectedNotification?.channel" disabled />
+            </label>
+            <label class="checkbox-line">
+              <input name="notification_enabled" type="checkbox" [(ngModel)]="notificationForm.enabled" />
+              Activa
+            </label>
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">Guardar</button>
+            </footer>
+          </form>
+        }
+
+        @if (activeDrawer === 'automation') {
+          <form class="drawer-form" (ngSubmit)="saveAutomation()">
+            <label>Nombre
+              <input name="automation_name" [(ngModel)]="automationForm.name" />
+            </label>
+            <label>Descripción
+              <textarea name="automation_description" [(ngModel)]="automationForm.description"></textarea>
+            </label>
+            <label>Disparador
+              <input name="automation_trigger" [(ngModel)]="automationForm.trigger" />
+            </label>
+            <label>Acción
+              <input name="automation_action" [(ngModel)]="automationForm.action" />
+            </label>
+            <label class="checkbox-line">
+              <input name="automation_enabled" type="checkbox" [(ngModel)]="automationForm.enabled" />
+              Activa
+            </label>
+            <footer class="drawer-actions">
+              <button class="btn secondary" type="button" (click)="closeDrawer()">Cancelar</button>
+              <button class="btn primary" type="submit" [disabled]="saving">Guardar</button>
+            </footer>
+          </form>
+        }
+      </div>
+    </aside>
+  }
 
 </section>

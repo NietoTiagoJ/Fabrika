@@ -1,37 +1,55 @@
-import { Component, OnInit, NgZone, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import {
-  ClientsService,
   Client,
-  ClientCreate
+  ClientCreate,
+  ClientFilters,
+  ClientsService,
+  ClientStats,
+  ClientType,
+  EntityType,
+  PriceListType,
 } from '../../core/services/clients';
 
-type ClientFilter = 'all' | 'active' | 'inactive' | 'risk';
+type ClientFilter = 'all' | 'active' | 'inactive' | 'risk' | 'debt';
+type DrawerMode = 'create' | 'none';
 
 @Component({
   selector: 'app-clients',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './clients.html',
-  styleUrl: './clients.scss'
+  styleUrl: './clients.scss',
 })
-export class Clients implements OnInit {
+export class Clients implements OnInit, OnDestroy {
   clients: Client[] = [];
-  loading = true;
-  showForm = false;
+  selectedClient: Client | null = null;
 
+  stats: ClientStats = this.getEmptyStats();
+
+  loading = true;
+  saving = false;
+  error = '';
   formError = '';
+
+  drawerMode: DrawerMode = 'none';
 
   searchTerm = '';
   selectedFilter: ClientFilter = 'all';
   showFilters = false;
+  ordering = '-created_at';
 
-  selectedClient: Client | null = null;
+  entityFilter: EntityType | '' = '';
+  clientTypeFilter: ClientType | '' = '';
+  priceListFilter: PriceListType | '' = '';
 
   newClient: ClientCreate = this.getEmptyClient();
+
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private clientsService: ClientsService,
@@ -40,123 +58,126 @@ export class Clients implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.loadClients();
+    this.loadData();
   }
 
-  loadClients(): void {
+  ngOnDestroy(): void {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+    }
+  }
+
+  loadData(): void {
     this.loading = true;
+    this.error = '';
     this.cdr.detectChanges();
 
-    this.clientsService.getClients().subscribe({
-      next: (response: Client[]) => {
+    forkJoin({
+      stats: this.clientsService.getStats().pipe(
+        catchError((error) => {
+          console.error(error);
+          return of(this.getEmptyStats());
+        })
+      ),
+      clients: this.clientsService.getClients(this.getFilters()),
+    }).subscribe({
+      next: ({ stats, clients }) => {
         this.ngZone.run(() => {
-          this.clients = response;
-          this.selectedClient = response.length > 0 ? response[0] : null;
+          this.stats = stats || this.getEmptyStats();
+          this.clients = clients || [];
+          this.selectedClient = this.resolveSelectedClient();
           this.loading = false;
           this.cdr.detectChanges();
         });
       },
-      error: (error: unknown) => {
+      error: (error) => {
         this.ngZone.run(() => {
           console.error(error);
+          this.error = 'No se pudieron cargar los clientes.';
+          this.clients = [];
           this.loading = false;
           this.cdr.detectChanges();
         });
-      }
+      },
     });
+  }
+
+  reload(): void {
+    this.loadData();
+  }
+
+  openCreateDrawer(): void {
+    this.drawerMode = 'create';
+    this.formError = '';
+    this.newClient = this.getEmptyClient();
+  }
+
+  closeDrawer(): void {
+    this.drawerMode = 'none';
+    this.formError = '';
   }
 
   createClient(): void {
     this.formError = '';
 
     const validationError = this.validateClientForm();
-
     if (validationError) {
       this.formError = validationError;
-      this.cdr.detectChanges();
       return;
     }
 
     const payload: ClientCreate = {
       ...this.newClient,
-      dni_cuit: this.cleanDocument(this.newClient.dni_cuit)
+      dni_cuit: this.cleanDocument(this.newClient.dni_cuit),
     };
 
+    this.saving = true;
+
     this.clientsService.createClient(payload).subscribe({
-      next: (createdClient: Client) => {
+      next: (createdClient) => {
         this.ngZone.run(() => {
-          this.showForm = false;
-          this.formError = '';
+          this.saving = false;
+          this.drawerMode = 'none';
           this.newClient = this.getEmptyClient();
           this.selectedClient = createdClient;
-          this.loadClients();
+          this.loadData();
           this.cdr.detectChanges();
         });
       },
-      error: (error: any) => {
+      error: (error) => {
         this.ngZone.run(() => {
           console.error(error);
-
           this.formError =
             this.extractBackendError(error) ||
             'No se pudo guardar el cliente. Revisá los campos obligatorios o si el DNI/CUIT ya existe.';
-
+          this.saving = false;
           this.cdr.detectChanges();
         });
-      }
+      },
     });
   }
 
-  openNewClient(): void {
-    this.showForm = true;
-    this.formError = '';
-  }
+  toggleClientStatus(client: Client, event?: Event): void {
+    event?.stopPropagation();
 
-  cancelNewClient(): void {
-    this.showForm = false;
-    this.formError = '';
-    this.newClient = this.getEmptyClient();
-  }
+    const request = client.active
+      ? this.clientsService.deactivateClient(client.id)
+      : this.clientsService.activateClient(client.id);
 
-  clearForm(): void {
-    this.formError = '';
-    this.newClient = this.getEmptyClient();
-  }
-
-  get filteredClients(): Client[] {
-    const term = this.normalize(this.searchTerm);
-
-    return this.clients.filter((client: Client) => {
-      const searchable = [
-        client.entity_type,
-        client.document_type,
-        client.first_name,
-        client.last_name,
-        client.business_name,
-        client.email,
-        client.phone,
-        client.dni_cuit,
-        client.instagram,
-        client.city,
-        client.province,
-        this.entityTypeLabel(client.entity_type),
-        this.documentTypeLabel(client.document_type),
-        this.clientTypeLabel(client.client_type),
-        this.saleTypeLabel(client.default_sale_type),
-        this.priceListLabel(client.price_list_type)
-      ]
-        .map((value: string | undefined | null) => this.normalize(value))
-        .join(' ');
-
-      const matchesSearch = !term || searchable.includes(term);
-
-      const matchesFilter =
-        this.selectedFilter === 'all' ||
-        (this.selectedFilter === 'active' && client.active) ||
-        (this.selectedFilter === 'inactive' && !client.active) ||
-        (this.selectedFilter === 'risk' && !client.active);
-
-      return matchesSearch && matchesFilter;
+    request.subscribe({
+      next: () => {
+        this.ngZone.run(() => {
+          this.loadData();
+          this.cdr.detectChanges();
+        });
+      },
+      error: (error) => {
+        this.ngZone.run(() => {
+          console.error(error);
+          this.error = 'No se pudo actualizar el estado del cliente.';
+          this.cdr.detectChanges();
+        });
+      },
     });
   }
 
@@ -167,15 +188,78 @@ export class Clients implements OnInit {
   setFilter(filter: ClientFilter): void {
     this.selectedFilter = filter;
     this.showFilters = false;
+    this.loadData();
   }
 
-  clientName(client: Client): string {
+  onSearchChange(): void {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+    }
+
+    this.searchTimer = setTimeout(() => {
+      this.loadData();
+    }, 300);
+  }
+
+  onAdvancedFilterChange(): void {
+    this.loadData();
+  }
+
+  clearFilters(): void {
+    this.searchTerm = '';
+    this.selectedFilter = 'all';
+    this.entityFilter = '';
+    this.clientTypeFilter = '';
+    this.priceListFilter = '';
+    this.ordering = '-created_at';
+    this.loadData();
+  }
+
+  clearForm(): void {
+    this.formError = '';
+    this.newClient = this.getEmptyClient();
+  }
+
+  getFilters(): ClientFilters {
+    const filters: ClientFilters = {
+      search: this.searchTerm.trim(),
+      ordering: this.ordering,
+      entity_type: this.entityFilter,
+      client_type: this.clientTypeFilter,
+      price_list_type: this.priceListFilter,
+    };
+
+    if (this.selectedFilter === 'active') {
+      filters.active = true;
+    }
+
+    if (this.selectedFilter === 'inactive') {
+      filters.active = false;
+    }
+
+    if (this.selectedFilter === 'risk') {
+      filters.risk = true;
+    }
+
+    if (this.selectedFilter === 'debt') {
+      filters.has_pending_debt = true;
+    }
+
+    return filters;
+  }
+
+  clientName(client: Partial<Client> | null): string {
+    if (!client) return 'Cliente sin nombre';
+
+    if (client.full_name_display) {
+      return client.full_name_display;
+    }
+
     if (client.entity_type === 'company') {
       return client.business_name || 'Empresa sin razón social';
     }
 
     const fullName = `${client.first_name || ''} ${client.last_name || ''}`.trim();
-
     return fullName || client.business_name || 'Cliente sin nombre';
   }
 
@@ -185,108 +269,84 @@ export class Clients implements OnInit {
     }
 
     const fullName = `${this.newClient.first_name || ''} ${this.newClient.last_name || ''}`.trim();
-
-    return fullName || 'Cliente nuevo';
+    return fullName || this.newClient.business_name || 'Cliente nuevo';
   }
 
-  initials(client: Client | null): string {
-    if (!client) return 'CL';
-
-    return this.clientName(client)
-      .split(' ')
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word: string) => word[0])
-      .join('')
-      .toUpperCase();
+  initials(client: Partial<Client> | null): string {
+    return this.getInitials(this.clientName(client));
   }
 
   newClientInitials(): string {
-    return this.newClientName()
-      .split(' ')
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word: string) => word[0])
-      .join('')
-      .toUpperCase();
+    return this.getInitials(this.newClientName());
   }
 
-  entityTypeLabel(type: string): string {
+  entityTypeLabel(type: string | null | undefined): string {
     const labels: Record<string, string> = {
       person: 'Persona',
-      company: 'Empresa'
+      company: 'Empresa',
     };
 
-    return labels[type] || type || 'No definido';
+    return labels[type || ''] || 'No definido';
   }
 
-  documentTypeLabel(type: string): string {
+  documentTypeLabel(type: string | null | undefined): string {
     const labels: Record<string, string> = {
       dni: 'DNI',
-      cuit: 'CUIT'
+      cuit: 'CUIT',
     };
 
-    return labels[type] || type || 'No definido';
+    return labels[type || ''] || 'No definido';
   }
 
-  clientTypeLabel(type: string): string {
+  clientTypeLabel(type: string | null | undefined): string {
     const labels: Record<string, string> = {
       final_consumer: 'Consumidor final',
       reseller: 'Revendedor',
-      business: 'Empresa'
+      business: 'Empresa',
     };
 
-    return labels[type] || type || 'No definido';
+    return labels[type || ''] || 'No definido';
   }
 
-  saleTypeLabel(type: string): string {
+  saleTypeLabel(type: string | null | undefined): string {
     const labels: Record<string, string> = {
       cash: 'Contado',
       deposit: 'Seña + saldo',
       account: 'Cuenta corriente',
-      consignment: 'Consignación'
+      consignment: 'Consignación',
     };
 
-    return labels[type] || type || 'No definido';
+    return labels[type || ''] || 'No definido';
   }
 
-  priceListLabel(type: string): string {
+  priceListLabel(type: string | null | undefined): string {
     const labels: Record<string, string> = {
       general: 'Lista general',
       reseller: 'Revendedor',
-      wholesale: 'Mayorista'
+      wholesale: 'Mayorista',
     };
 
-    return labels[type] || type || 'No definida';
+    return labels[type || ''] || 'No definida';
   }
 
-  activeClientsCount(): number {
-    return this.clients.filter((client: Client) => client.active).length;
+  riskLabel(client: Client): string {
+    if (client.has_overdue_debt) return 'Deuda vencida';
+    if (client.has_pending_debt) return 'Debe saldo';
+    if (!client.active) return 'Inactivo';
+    if (client.is_risk) return 'En riesgo';
+    return 'Normal';
   }
 
-  inactiveClientsCount(): number {
-    return this.clients.filter((client: Client) => !client.active).length;
-  }
-
-  newThisMonthCount(): number {
-    const now = new Date();
-
-    return this.clients.filter((client: Client) => {
-      const createdAt = new Date(client.created_at);
-
-      return (
-        createdAt.getMonth() === now.getMonth() &&
-        createdAt.getFullYear() === now.getFullYear()
-      );
-    }).length;
+  riskTone(client: Client): string {
+    if (client.has_overdue_debt || client.is_risk) return 'danger';
+    if (client.has_pending_debt) return 'warning';
+    return 'success';
   }
 
   date(value: string | null | undefined): string {
     if (!value) return '-';
 
-    return new Intl.DateTimeFormat('es-AR').format(
-      new Date(value)
-    );
+    return new Intl.DateTimeFormat('es-AR').format(new Date(value));
   }
 
   money(value: number | string | null | undefined): string {
@@ -295,7 +355,7 @@ export class Clients implements OnInit {
     return new Intl.NumberFormat('es-AR', {
       style: 'currency',
       currency: 'ARS',
-      maximumFractionDigits: 0
+      maximumFractionDigits: 0,
     }).format(numberValue);
   }
 
@@ -323,6 +383,14 @@ export class Clients implements OnInit {
     }
   }
 
+  private resolveSelectedClient(): Client | null {
+    if (!this.clients.length) return null;
+
+    if (!this.selectedClient) return this.clients[0];
+
+    return this.clients.find((client) => client.id === this.selectedClient?.id) || this.clients[0];
+  }
+
   private validateClientForm(): string {
     const document = this.cleanDocument(this.newClient.dni_cuit);
 
@@ -334,10 +402,8 @@ export class Clients implements OnInit {
       return 'Seleccioná si el documento es DNI o CUIT.';
     }
 
-    if (this.newClient.entity_type === 'person') {
-      if (!this.newClient.first_name.trim()) {
-        return 'El nombre es obligatorio para una persona.';
-      }
+    if (this.newClient.entity_type === 'person' && !this.newClient.first_name.trim()) {
+      return 'El nombre es obligatorio para una persona.';
     }
 
     if (this.newClient.entity_type === 'company') {
@@ -351,16 +417,12 @@ export class Clients implements OnInit {
     }
 
     if (document) {
-      if (this.newClient.document_type === 'dni') {
-        if (!/^\d{7,8}$/.test(document)) {
-          return 'El DNI debe tener 7 u 8 números.';
-        }
+      if (this.newClient.document_type === 'dni' && !/^\d{7,8}$/.test(document)) {
+        return 'El DNI debe tener 7 u 8 números.';
       }
 
-      if (this.newClient.document_type === 'cuit') {
-        if (!/^\d{11}$/.test(document)) {
-          return 'El CUIT debe tener 11 números.';
-        }
+      if (this.newClient.document_type === 'cuit' && !/^\d{11}$/.test(document)) {
+        return 'El CUIT debe tener 11 números.';
       }
     }
 
@@ -380,9 +442,7 @@ export class Clients implements OnInit {
   }
 
   private extractBackendError(error: any): string {
-    if (!error?.error) {
-      return '';
-    }
+    if (!error?.error) return '';
 
     if (typeof error.error === 'string') {
       return error.error;
@@ -390,7 +450,7 @@ export class Clients implements OnInit {
 
     const messages: string[] = [];
 
-    Object.keys(error.error).forEach((key: string) => {
+    Object.keys(error.error).forEach((key) => {
       const value = error.error[key];
 
       if (Array.isArray(value)) {
@@ -407,39 +467,55 @@ export class Clients implements OnInit {
     return (value || '').replace(/\D/g, '');
   }
 
-  private normalize(value: string | null | undefined): string {
-    return (value || '')
-      .toString()
-      .trim()
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
+  private getInitials(value: string): string {
+    return (value || 'CL')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join('')
+      .toUpperCase();
   }
 
   private getEmptyClient(): ClientCreate {
     return {
       entity_type: 'person',
       document_type: 'dni',
-
       first_name: '',
       last_name: '',
       business_name: '',
       dni_cuit: '',
-
       email: '',
       phone: '',
       instagram: '',
-
       address: '',
       city: '',
       province: '',
-
       client_type: 'final_consumer',
       default_sale_type: 'cash',
       price_list_type: 'general',
-
       notes: '',
-      active: true
+      active: true,
+    };
+  }
+
+  private getEmptyStats(): ClientStats {
+    return {
+      total_clients: 0,
+      active_clients: 0,
+      inactive_clients: 0,
+      new_this_month: 0,
+      persons: 0,
+      companies: 0,
+      final_consumers: 0,
+      resellers: 0,
+      business_clients: 0,
+      clients_with_pending_debt: 0,
+      clients_with_overdue_debt: 0,
+      total_pending: 0,
+      overdue_pending: 0,
+      quotes_total: 0,
+      orders_total: 0,
     };
   }
 }

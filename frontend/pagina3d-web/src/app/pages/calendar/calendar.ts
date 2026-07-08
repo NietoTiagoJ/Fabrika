@@ -9,15 +9,17 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import {
+  CalendarBackendEvent,
   CalendarEvent,
   CalendarEventArea,
   CalendarEventCreatePayload,
   CalendarEventStatus,
   CalendarEventType,
   CalendarOccurrenceSource,
+  CalendarPriority,
   CalendarRecurrenceType,
   CalendarService,
   CollectionCalendarSource,
@@ -37,18 +39,26 @@ interface CalendarDay {
 
 interface CalendarManualEventForm {
   title: string;
+  subtitle: string;
   type: CalendarEventType;
   area: CalendarEventArea;
+  status: CalendarEventStatus;
+  priority: CalendarPriority;
   date: string;
+  end_date: string | null;
   time: string;
+  end_time: string;
   amount: number | string | null;
   description: string;
   recurrence_type: CalendarRecurrenceType;
   recurrence_interval: number;
   recurrence_until: string | null;
+  active: boolean;
 }
 
 type CalendarViewMode = 'month' | 'day' | 'agenda';
+type CalendarDrawer = 'none' | 'event' | 'detail';
+type CalendarEventFormMode = 'create' | 'edit';
 
 @Component({
   selector: 'app-calendar',
@@ -63,22 +73,36 @@ type CalendarViewMode = 'month' | 'day' | 'agenda';
 export class Calendar implements OnInit {
   selectedMonth = '';
   selectedDate = '';
+  searchTerm = '';
 
   viewMode: CalendarViewMode = 'month';
+  activeDrawer: CalendarDrawer = 'none';
+  eventFormMode: CalendarEventFormMode = 'create';
 
   loading = false;
+  savingEvent = false;
   error = '';
+  eventFormError = '';
 
   events: CalendarEvent[] = [];
   calendarDays: CalendarDay[] = [];
 
-  showEventForm = false;
-  savingEvent = false;
-  eventFormError = '';
+  selectedEvent: CalendarEvent | null = null;
+  editingEventId: number | null = null;
 
   manualEventForm: CalendarManualEventForm = this.getEmptyManualEventForm();
 
   readonly weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+  readonly areaOptions: CalendarEventArea[] = [
+    'commercial',
+    'finance',
+    'production',
+    'logistics',
+    'maintenance',
+    'admin',
+    'general',
+  ];
 
   typeFilters: Record<CalendarEventType, boolean> = {
     order_delivery: true,
@@ -122,17 +146,26 @@ export class Calendar implements OnInit {
   loadCalendar(): void {
     this.loading = true;
     this.error = '';
+    this.cdr.detectChanges();
 
     const range = this.getVisibleRange();
 
     forkJoin({
-      orders: this.calendarService.getOrders(),
-      costs: this.calendarService.getCosts(),
-      collections: this.calendarService.getCollections(),
+      orders: this.calendarService.getOrders().pipe(
+        catchError(() => of([] as OrderCalendarSource[])),
+      ),
+      costs: this.calendarService.getCosts().pipe(
+        catchError(() => of([] as CostCalendarSource[])),
+      ),
+      collections: this.calendarService.getCollections().pipe(
+        catchError(() => of([] as CollectionCalendarSource[])),
+      ),
       occurrences: this.calendarService.getOccurrences({
         start_date: range.startDate,
         end_date: range.endDate,
-      }),
+      }).pipe(
+        catchError(() => of([] as CalendarOccurrenceSource[])),
+      ),
     }).subscribe({
       next: (response: {
         orders: OrderCalendarSource[];
@@ -141,16 +174,11 @@ export class Calendar implements OnInit {
         occurrences: CalendarOccurrenceSource[];
       }) => {
         this.zone.run(() => {
-          const orderEvents = this.mapOrdersToEvents(response.orders);
-          const costEvents = this.mapCostsToEvents(response.costs);
-          const collectionEvents = this.mapCollectionsToEvents(response.collections);
-          const backendEvents = this.mapOccurrencesToEvents(response.occurrences);
-
           this.events = [
-            ...orderEvents,
-            ...costEvents,
-            ...collectionEvents,
-            ...backendEvents,
+            ...this.mapOrdersToEvents(response.orders),
+            ...this.mapCostsToEvents(response.costs),
+            ...this.mapCollectionsToEvents(response.collections),
+            ...this.mapOccurrencesToEvents(response.occurrences),
           ];
 
           this.buildCalendarDays();
@@ -169,6 +197,10 @@ export class Calendar implements OnInit {
         });
       },
     });
+  }
+
+  reload(): void {
+    this.loadCalendar();
   }
 
   changeMonth(): void {
@@ -208,6 +240,10 @@ export class Calendar implements OnInit {
 
   setViewMode(mode: CalendarViewMode): void {
     this.viewMode = mode;
+  }
+
+  refreshCalendarView(): void {
+    this.buildCalendarDays();
   }
 
   /* =========================
@@ -254,24 +290,66 @@ export class Calendar implements OnInit {
       this.areaFilters[key as CalendarEventArea] = true;
     });
 
+    this.searchTerm = '';
     this.buildCalendarDays();
   }
 
   /* =========================
-     MANUAL EVENTS BACKEND
+     DRAWERS
   ========================= */
 
-  openEventForm(type: CalendarEventType = 'internal_task'): void {
-    this.manualEventForm = this.getEmptyManualEventForm(type);
-    this.showEventForm = true;
+  openCreateDrawer(type: CalendarEventType = 'internal_task'): void {
+    this.activeDrawer = 'event';
+    this.eventFormMode = 'create';
+    this.editingEventId = null;
     this.eventFormError = '';
+    this.manualEventForm = this.getEmptyManualEventForm(type);
   }
 
-  closeEventForm(): void {
-    this.showEventForm = false;
+  openDetailDrawer(event: CalendarEvent): void {
+    this.selectedEvent = event;
+    this.activeDrawer = 'detail';
+  }
+
+  openEditDrawer(event: CalendarEvent): void {
+    if (!event.event_id) {
+      return;
+    }
+
+    this.eventFormMode = 'edit';
+    this.editingEventId = event.event_id;
+    this.eventFormError = '';
+
+    this.calendarService.getEvent(event.event_id).subscribe({
+      next: (backendEvent: CalendarBackendEvent) => {
+        this.zone.run(() => {
+          this.manualEventForm = this.mapBackendEventToForm(backendEvent);
+          this.activeDrawer = 'event';
+          this.cdr.detectChanges();
+        });
+      },
+      error: (error: HttpErrorResponse) => {
+        this.zone.run(() => {
+          console.error(error);
+          this.manualEventForm = this.mapCalendarEventToForm(event);
+          this.activeDrawer = 'event';
+          this.cdr.detectChanges();
+        });
+      },
+    });
+  }
+
+  closeDrawer(): void {
+    this.activeDrawer = 'none';
+    this.selectedEvent = null;
+    this.editingEventId = null;
     this.savingEvent = false;
     this.eventFormError = '';
     this.manualEventForm = this.getEmptyManualEventForm();
+  }
+
+  onFormTypeChange(): void {
+    this.manualEventForm.area = this.getDefaultAreaForType(this.manualEventForm.type);
   }
 
   saveManualEvent(): void {
@@ -289,50 +367,38 @@ export class Calendar implements OnInit {
       return;
     }
 
-    if (this.manualEventForm.recurrence_interval <= 0) {
+    if (this.manualEventForm.end_date && this.manualEventForm.end_date < this.manualEventForm.date) {
+      this.eventFormError = 'La fecha de fin no puede ser anterior al inicio.';
+      return;
+    }
+
+    if (
+      this.manualEventForm.time &&
+      this.manualEventForm.end_time &&
+      (!this.manualEventForm.end_date || this.manualEventForm.end_date === this.manualEventForm.date) &&
+      this.manualEventForm.end_time <= this.manualEventForm.time
+    ) {
+      this.eventFormError = 'La hora de fin debe ser posterior a la hora de inicio.';
+      return;
+    }
+
+    if (Number(this.manualEventForm.recurrence_interval || 0) <= 0) {
       this.eventFormError = 'El intervalo de repetición debe ser mayor a cero.';
       return;
     }
 
     this.savingEvent = true;
 
-    const payload: CalendarEventCreatePayload = {
-      title,
-      subtitle: 'Evento manual',
-      description: String(this.manualEventForm.description ?? '').trim(),
+    const payload = this.buildEventPayload();
 
-      event_type: this.manualEventForm.type,
-      status: 'scheduled',
-      area: this.manualEventForm.area,
+    const request = this.eventFormMode === 'edit' && this.editingEventId
+      ? this.calendarService.updateEvent(this.editingEventId, payload)
+      : this.calendarService.createEvent(payload);
 
-      source: 'manual',
-      source_id: null,
-      target_path: '',
-
-      start_date: this.manualEventForm.date,
-      end_date: null,
-
-      start_time: this.manualEventForm.time || null,
-      end_time: null,
-
-      amount: Number(this.manualEventForm.amount ?? 0) || 0,
-      priority: 'normal',
-
-      recurrence_type: this.manualEventForm.recurrence_type,
-      recurrence_interval: Number(this.manualEventForm.recurrence_interval || 1),
-      recurrence_until: this.manualEventForm.recurrence_until || null,
-
-      active: true,
-    };
-
-    this.calendarService.createEvent(payload).subscribe({
+    request.subscribe({
       next: () => {
         this.zone.run(() => {
-          this.showEventForm = false;
-          this.savingEvent = false;
-          this.eventFormError = '';
-          this.manualEventForm = this.getEmptyManualEventForm();
-
+          this.closeDrawer();
           this.loadCalendar();
           this.cdr.detectChanges();
         });
@@ -351,35 +417,7 @@ export class Calendar implements OnInit {
     });
   }
 
-  deleteManualEvent(event: CalendarEvent): void {
-    if (event.source !== 'manual' || !event.event_id) {
-      return;
-    }
-
-    const confirmed = window.confirm(`¿Eliminar el evento "${event.title}"?`);
-
-    if (!confirmed) {
-      return;
-    }
-
-    this.calendarService.cancelEvent(event.event_id).subscribe({
-      next: () => {
-        this.zone.run(() => {
-          this.loadCalendar();
-          this.cdr.detectChanges();
-        });
-      },
-      error: (error: HttpErrorResponse) => {
-        this.zone.run(() => {
-          console.error(error);
-          this.error = 'No se pudo eliminar el evento.';
-          this.cdr.detectChanges();
-        });
-      },
-    });
-  }
-
-  completeManualEvent(event: CalendarEvent): void {
+  completeEvent(event: CalendarEvent): void {
     if (!event.event_id) {
       return;
     }
@@ -387,6 +425,7 @@ export class Calendar implements OnInit {
     this.calendarService.completeEvent(event.event_id).subscribe({
       next: () => {
         this.zone.run(() => {
+          this.closeDrawer();
           this.loadCalendar();
           this.cdr.detectChanges();
         });
@@ -401,9 +440,34 @@ export class Calendar implements OnInit {
     });
   }
 
-  /* =========================
-     NAVIGATION
-  ========================= */
+  cancelEvent(event: CalendarEvent): void {
+    if (!event.event_id) {
+      return;
+    }
+
+    const confirmed = window.confirm(`¿Cancelar el evento "${event.title}"?`);
+
+    if (!confirmed) {
+      return;
+    }
+
+    this.calendarService.cancelEvent(event.event_id).subscribe({
+      next: () => {
+        this.zone.run(() => {
+          this.closeDrawer();
+          this.loadCalendar();
+          this.cdr.detectChanges();
+        });
+      },
+      error: (error: HttpErrorResponse) => {
+        this.zone.run(() => {
+          console.error(error);
+          this.error = 'No se pudo cancelar el evento.';
+          this.cdr.detectChanges();
+        });
+      },
+    });
+  }
 
   openEventTarget(event: CalendarEvent): void {
     if (event.target_path) {
@@ -432,24 +496,46 @@ export class Calendar implements OnInit {
   ========================= */
 
   get filteredEvents(): CalendarEvent[] {
-    return this.events.filter((event: CalendarEvent) =>
-      this.typeFilters[event.type] &&
-      this.areaFilters[event.area || 'general'],
-    );
+    const term = this.normalize(this.searchTerm);
+
+    return this.events.filter((event: CalendarEvent) => {
+      const typeEnabled = this.typeFilters[event.type];
+      const areaEnabled = this.areaFilters[event.area || 'general'];
+
+      const searchable = this.normalize([
+        event.title,
+        event.subtitle,
+        event.description,
+        event.source,
+        event.area,
+        event.status,
+        this.getEventTypeSingularLabel(event.type),
+        this.getEventAreaLabel(event.area),
+      ].join(' '));
+
+      const matchesSearch = !term || searchable.includes(term);
+
+      return typeEnabled && areaEnabled && matchesSearch;
+    });
   }
 
   get selectedDayEvents(): CalendarEvent[] {
     return this.filteredEvents
       .filter((event: CalendarEvent) => event.date === this.selectedDate)
       .sort((a: CalendarEvent, b: CalendarEvent) => {
-        const timeA = a.time || '99:99';
-        const timeB = b.time || '99:99';
-        return timeA.localeCompare(timeB);
+        const priorityA = this.getEventPriorityValue(a);
+        const priorityB = this.getEventPriorityValue(b);
+
+        if (priorityA !== priorityB) {
+          return priorityB - priorityA;
+        }
+
+        return (a.time || '99:99').localeCompare(b.time || '99:99');
       });
   }
 
   get agendaEvents(): CalendarEvent[] {
-    const today = this.selectedDate || this.getTodayValue();
+    const today = this.getTodayValue();
 
     return this.filteredEvents
       .filter((event: CalendarEvent) => event.date >= today)
@@ -462,10 +548,6 @@ export class Calendar implements OnInit {
 
         return (a.time || '99:99').localeCompare(b.time || '99:99');
       });
-  }
-
-  get upcomingEvents(): CalendarEvent[] {
-    return this.agendaEvents.slice(0, 6);
   }
 
   get monthEventsCount(): number {
@@ -482,17 +564,9 @@ export class Calendar implements OnInit {
     ).length;
   }
 
-  get paymentAndCollectionCount(): number {
+  get financeEventsCount(): number {
     return this.filteredEvents.filter(
-      (event: CalendarEvent) =>
-        event.type === 'payment' || event.type === 'collection',
-    ).length;
-  }
-
-  get businessEventsCount(): number {
-    return this.filteredEvents.filter(
-      (event: CalendarEvent) =>
-        event.type === 'business_event' || event.type === 'other',
+      (event: CalendarEvent) => event.type === 'payment' || event.type === 'collection',
     ).length;
   }
 
@@ -508,10 +582,9 @@ export class Calendar implements OnInit {
     ).length;
   }
 
-  get remindersCount(): number {
+  get manualEventsCount(): number {
     return this.filteredEvents.filter(
-      (event: CalendarEvent) =>
-        event.type === 'internal_task' || event.type === 'maintenance',
+      (event: CalendarEvent) => event.source === 'manual',
     ).length;
   }
 
@@ -529,12 +602,36 @@ export class Calendar implements OnInit {
     }).format(date);
   }
 
+  get drawerTitle(): string {
+    if (this.activeDrawer === 'detail' && this.selectedEvent) {
+      return this.selectedEvent.title;
+    }
+
+    if (this.activeDrawer === 'event') {
+      return this.eventFormMode === 'edit' ? 'Editar evento' : 'Nuevo evento';
+    }
+
+    return '';
+  }
+
+  get drawerSubtitle(): string {
+    if (this.activeDrawer === 'detail' && this.selectedEvent) {
+      return `${this.getEventTypeSingularLabel(this.selectedEvent.type)} · ${this.formatDateHuman(this.selectedEvent.date)}`;
+    }
+
+    if (this.activeDrawer === 'event') {
+      return 'Agregá tareas, mantenimientos, eventos comerciales o recordatorios internos.';
+    }
+
+    return '';
+  }
+
   getEventsForDay(day: CalendarDay): CalendarEvent[] {
-    return day.events.slice(0, 2);
+    return day.events.slice(0, 3);
   }
 
   getRemainingEventsCount(day: CalendarDay): number {
-    return Math.max(0, day.events.length - 2);
+    return Math.max(0, day.events.length - 3);
   }
 
   /* =========================
@@ -585,14 +682,6 @@ export class Calendar implements OnInit {
     return labels[area || 'general'];
   }
 
-  getEventTypeClass(type: CalendarEventType): string {
-    return `event-${type}`;
-  }
-
-  getEventStatusClass(status: CalendarEventStatus): string {
-    return `status-${status}`;
-  }
-
   getEventStatusLabel(status: CalendarEventStatus): string {
     const labels: Record<CalendarEventStatus, string> = {
       scheduled: 'Programado',
@@ -603,6 +692,38 @@ export class Calendar implements OnInit {
     };
 
     return labels[status];
+  }
+
+  getPriorityLabel(priority: string | undefined): string {
+    const labels: Record<string, string> = {
+      low: 'Baja',
+      normal: 'Normal',
+      high: 'Alta',
+      urgent: 'Urgente',
+    };
+
+    return labels[priority || 'normal'] || priority || 'Normal';
+  }
+
+  getEventOriginLabel(event: CalendarEvent): string {
+    const labels: Record<string, string> = {
+      manual: 'Manual',
+      order: 'Pedido',
+      cost: 'Costo',
+      collection: 'Cobro',
+      production: 'Producción',
+      system: 'Sistema',
+    };
+
+    return labels[event.source] || event.source;
+  }
+
+  getEventTypeClass(type: CalendarEventType): string {
+    return `event-${type}`;
+  }
+
+  getEventStatusClass(status: CalendarEventStatus): string {
+    return `status-${status}`;
   }
 
   getCompactEventTitle(event: CalendarEvent): string {
@@ -635,6 +756,21 @@ export class Calendar implements OnInit {
   getDayNumberFromDate(value: string): string {
     const date = new Date(`${value}T00:00:00`);
     return String(date.getDate()).padStart(2, '0');
+  }
+
+  getTypeIcon(type: CalendarEventType): string {
+    const icons: Record<CalendarEventType, string> = {
+      order_delivery: '▣',
+      production: '⚙',
+      payment: '$',
+      collection: '$',
+      maintenance: '⚒',
+      business_event: '✦',
+      internal_task: '✓',
+      other: '•',
+    };
+
+    return icons[type];
   }
 
   formatMoney(value: number | string | null | undefined): string {
@@ -672,6 +808,10 @@ export class Calendar implements OnInit {
 
   trackEvent(index: number, event: CalendarEvent): string {
     return event.id;
+  }
+
+  trackArea(index: number, area: CalendarEventArea): string {
+    return area;
   }
 
   /* =========================
@@ -728,9 +868,7 @@ export class Calendar implements OnInit {
      MAPPERS
   ========================= */
 
-  private mapOccurrencesToEvents(
-    occurrences: CalendarOccurrenceSource[],
-  ): CalendarEvent[] {
+  private mapOccurrencesToEvents(occurrences: CalendarOccurrenceSource[]): CalendarEvent[] {
     return occurrences.map((item: CalendarOccurrenceSource) => ({
       id: `backend-${item.id}`,
       event_id: item.event_id,
@@ -803,9 +941,7 @@ export class Calendar implements OnInit {
       }));
   }
 
-  private mapCollectionsToEvents(
-    collections: CollectionCalendarSource[],
-  ): CalendarEvent[] {
+  private mapCollectionsToEvents(collections: CollectionCalendarSource[]): CalendarEvent[] {
     return collections
       .filter((collection: CollectionCalendarSource) => !!collection.due_date)
       .map((collection: CollectionCalendarSource) => ({
@@ -826,6 +962,84 @@ export class Calendar implements OnInit {
         amount: Number(collection.pending_amount ?? 0),
         priority: collection.days_overdue > 0 ? 'high' : 'normal',
       }));
+  }
+
+  private mapBackendEventToForm(event: CalendarBackendEvent): CalendarManualEventForm {
+    return {
+      title: event.title || '',
+      subtitle: event.subtitle || '',
+      type: event.event_type || 'internal_task',
+      area: event.area || 'general',
+      status: event.status || 'scheduled',
+      priority: event.priority || 'normal',
+      date: event.start_date || this.selectedDate || this.getTodayValue(),
+      end_date: event.end_date || null,
+      time: event.start_time ? event.start_time.slice(0, 5) : '',
+      end_time: event.end_time ? event.end_time.slice(0, 5) : '',
+      amount: Number(event.amount ?? 0) || null,
+      description: event.description || '',
+      recurrence_type: event.recurrence_type || 'none',
+      recurrence_interval: event.recurrence_interval || 1,
+      recurrence_until: event.recurrence_until || null,
+      active: event.active,
+    };
+  }
+
+  private mapCalendarEventToForm(event: CalendarEvent): CalendarManualEventForm {
+    return {
+      title: event.title || '',
+      subtitle: event.subtitle || '',
+      type: event.type || 'internal_task',
+      area: event.area || 'general',
+      status: event.status || 'scheduled',
+      priority: (event.priority as CalendarPriority) || 'normal',
+      date: event.date || this.selectedDate || this.getTodayValue(),
+      end_date: null,
+      time: event.time ? event.time.slice(0, 5) : '',
+      end_time: event.end_time ? event.end_time.slice(0, 5) : '',
+      amount: Number(event.amount ?? 0) || null,
+      description: event.description || '',
+      recurrence_type: event.is_recurring ? 'weekly' : 'none',
+      recurrence_interval: 1,
+      recurrence_until: null,
+      active: true,
+    };
+  }
+
+  private buildEventPayload(): CalendarEventCreatePayload {
+    const recurrenceType = this.manualEventForm.recurrence_type || 'none';
+
+    return {
+      title: String(this.manualEventForm.title ?? '').trim(),
+      subtitle: String(this.manualEventForm.subtitle ?? '').trim(),
+      description: String(this.manualEventForm.description ?? '').trim(),
+
+      event_type: this.manualEventForm.type,
+      status: this.manualEventForm.status || 'scheduled',
+      area: this.manualEventForm.area,
+
+      source: 'manual',
+      source_id: null,
+      target_path: '',
+
+      start_date: this.manualEventForm.date,
+      end_date: this.manualEventForm.end_date || null,
+      start_time: this.manualEventForm.time || null,
+      end_time: this.manualEventForm.end_time || null,
+
+      amount: Number(this.manualEventForm.amount ?? 0) || 0,
+      priority: this.manualEventForm.priority || 'normal',
+
+      recurrence_type: recurrenceType,
+      recurrence_interval: recurrenceType === 'none'
+        ? 1
+        : Number(this.manualEventForm.recurrence_interval || 1),
+      recurrence_until: recurrenceType === 'none'
+        ? null
+        : this.manualEventForm.recurrence_until || null,
+
+      active: this.manualEventForm.active,
+    };
   }
 
   private getOrderStatus(order: OrderCalendarSource): CalendarEventStatus {
@@ -888,20 +1102,24 @@ export class Calendar implements OnInit {
      FORM DEFAULTS
   ========================= */
 
-  private getEmptyManualEventForm(
-    type: CalendarEventType = 'internal_task',
-  ): CalendarManualEventForm {
+  private getEmptyManualEventForm(type: CalendarEventType = 'internal_task'): CalendarManualEventForm {
     return {
       title: '',
+      subtitle: '',
       type,
       area: this.getDefaultAreaForType(type),
+      status: 'scheduled',
+      priority: 'normal',
       date: this.selectedDate || this.getTodayValue(),
+      end_date: null,
       time: '',
+      end_time: '',
       amount: null,
       description: '',
       recurrence_type: 'none',
       recurrence_interval: 1,
       recurrence_until: null,
+      active: true,
     };
   }
 
@@ -957,10 +1175,7 @@ export class Calendar implements OnInit {
     return `${year}-${month}-${day}`;
   }
 
-  private getVisibleRange(): {
-    startDate: string;
-    endDate: string;
-  } {
+  private getVisibleRange(): { startDate: string; endDate: string } {
     const [yearText, monthText] = this.selectedMonth.split('-');
     const year = Number(yearText);
     const month = Number(monthText) - 1;
@@ -980,10 +1195,16 @@ export class Calendar implements OnInit {
     };
   }
 
-  private getApiErrorMessage(
-    error: HttpErrorResponse,
-    fallback: string,
-  ): string {
+  private normalize(value: string | null | undefined): string {
+    return (value || '')
+      .toString()
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  }
+
+  private getApiErrorMessage(error: HttpErrorResponse, fallback: string): string {
     if (typeof error.error === 'string') {
       return error.error;
     }

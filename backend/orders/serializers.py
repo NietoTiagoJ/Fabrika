@@ -6,6 +6,7 @@ from rest_framework import serializers
 from .models import (
     Order,
     OrderItem,
+    OrderExtra,
     OrderPayment,
     OrderStatusHistory,
     OrderAttachment,
@@ -143,6 +144,71 @@ class OrderItemSerializer(serializers.ModelSerializer):
         )
 
         return round(total / len(queues), 2)
+
+
+class OrderExtraSerializer(serializers.ModelSerializer):
+    computed_amount = serializers.SerializerMethodField()
+    base_amount = serializers.SerializerMethodField()
+    created_by_username = serializers.CharField(
+        source="created_by.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = OrderExtra
+        fields = [
+            "id",
+            "order",
+            "type",
+            "name",
+            "calculation_type",
+            "percentage",
+            "amount",
+            "computed_amount",
+            "base_amount",
+            "active",
+            "notes",
+            "created_by",
+            "created_by_username",
+            "idempotency_key",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "computed_amount",
+            "base_amount",
+            "created_by",
+            "created_by_username",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_computed_amount(self, obj):
+        return obj.get_computed_amount()
+
+    def get_base_amount(self, obj):
+        return obj.get_base_amount()
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+
+        order = attrs.get(
+            "order",
+            getattr(self.instance, "order", None),
+        )
+
+        if not order:
+            raise serializers.ValidationError({
+                "order": "El pedido es obligatorio."
+            })
+
+        if request and hasattr(request.user, "company"):
+            if order.company_id != request.user.company.id:
+                raise serializers.ValidationError({
+                    "order": "El pedido pertenece a otra empresa."
+                })
+
+        return attrs
 
 
 class OrderPaymentSerializer(serializers.ModelSerializer):
@@ -341,6 +407,11 @@ class OrderSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    extras = OrderExtraSerializer(
+        many=True,
+        read_only=True,
+    )
+
     status_history = OrderStatusHistorySerializer(
         many=True,
         read_only=True,
@@ -357,6 +428,29 @@ class OrderSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     items_count = serializers.SerializerMethodField()
+    subtotal_amount = serializers.SerializerMethodField()
+    extras_total = serializers.SerializerMethodField()
+    shipping_total = serializers.SerializerMethodField()
+    tax_total = serializers.SerializerMethodField()
+    fee_total = serializers.SerializerMethodField()
+    discount_total = serializers.SerializerMethodField()
+
+    # Compatibilidad temporal con el frontend anterior.
+    # Se pueden mandar por PATCH y se transforman en OrderExtra.
+    shipping_amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
+    tax_amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
 
     production_queues = serializers.SerializerMethodField()
     production_count = serializers.SerializerMethodField()
@@ -389,6 +483,14 @@ class OrderSerializer(serializers.ModelSerializer):
             "payment_status",
             "estimated_cost",
             "real_cost",
+            "subtotal_amount",
+            "extras_total",
+            "shipping_amount",
+            "tax_amount",
+            "shipping_total",
+            "tax_total",
+            "fee_total",
+            "discount_total",
             "final_price",
             "paid_amount",
             "pending_amount",
@@ -422,6 +524,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "updated_at",
             "items",
             "payments",
+            "extras",
             "status_history",
             "attachments",
         ]
@@ -433,6 +536,12 @@ class OrderSerializer(serializers.ModelSerializer):
             "payment_status",
             "estimated_cost",
             "real_cost",
+            "subtotal_amount",
+            "extras_total",
+            "shipping_total",
+            "tax_total",
+            "fee_total",
+            "discount_total",
             "final_price",
             "paid_amount",
             "pending_amount",
@@ -480,6 +589,100 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def get_items_count(self, obj):
         return obj.items.count()
+
+    def get_subtotal_amount(self, obj):
+        return obj.get_items_subtotal()
+
+    def _get_extras(self, obj):
+        relation = getattr(obj, "extras", None)
+
+        if not relation:
+            return []
+
+        return list(relation.filter(active=True))
+
+    def get_extras_total(self, obj):
+        return sum((extra.get_computed_amount() for extra in self._get_extras(obj)), Decimal("0"))
+
+    def get_shipping_total(self, obj):
+        return sum((extra.get_computed_amount() for extra in self._get_extras(obj) if extra.type == "shipping"), Decimal("0"))
+
+    def get_tax_total(self, obj):
+        return sum((extra.get_computed_amount() for extra in self._get_extras(obj) if extra.type == "tax"), Decimal("0"))
+
+    def get_fee_total(self, obj):
+        return sum((extra.get_computed_amount() for extra in self._get_extras(obj) if extra.type == "fee"), Decimal("0"))
+
+    def get_discount_total(self, obj):
+        return sum((extra.get_computed_amount() for extra in self._get_extras(obj) if extra.type == "discount"), Decimal("0"))
+
+    def _sync_legacy_extra(self, order, extra_type, name, amount):
+        existing = order.extras.filter(
+            type=extra_type,
+            idempotency_key=f"order-{order.id}-{extra_type}-legacy",
+        ).first()
+
+        if amount is None:
+            if existing:
+                existing.delete()
+            return
+
+        amount = Decimal(str(amount or 0))
+
+        if amount <= 0:
+            if existing:
+                existing.delete()
+            return
+
+        if existing:
+            existing.name = name
+            existing.calculation_type = "fixed"
+            existing.percentage = Decimal("0")
+            existing.amount = amount
+            existing.active = True
+            existing.save()
+            return
+
+        order.extras.create(
+            type=extra_type,
+            name=name,
+            calculation_type="fixed",
+            percentage=Decimal("0"),
+            amount=amount,
+            active=True,
+            idempotency_key=f"order-{order.id}-{extra_type}-legacy",
+        )
+
+    def update(self, instance, validated_data):
+        shipping_amount = validated_data.pop("shipping_amount", serializers.empty)
+        tax_amount = validated_data.pop("tax_amount", serializers.empty)
+
+        order = super().update(instance, validated_data)
+
+        if shipping_amount is not serializers.empty:
+            self._sync_legacy_extra(
+                order=order,
+                extra_type="shipping",
+                name="Envío",
+                amount=shipping_amount,
+            )
+
+        if tax_amount is not serializers.empty:
+            self._sync_legacy_extra(
+                order=order,
+                extra_type="tax",
+                name="Impuestos",
+                amount=tax_amount,
+            )
+
+        order.recalculate_totals(save=True)
+        return order
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["shipping_amount"] = str(self.get_shipping_total(instance))
+        data["tax_amount"] = str(self.get_tax_total(instance))
+        return data
 
     def _get_production_queues(self, obj):
         relation = getattr(obj, "production_queues", None)

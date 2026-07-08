@@ -1,5 +1,5 @@
-from django.db import models
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.db.models import Q
 
 from orders.models import SALE_TYPES
@@ -27,44 +27,49 @@ PRICE_LIST_TYPES = [
     ("wholesale", "Mayorista"),
 ]
 
+CONTACT_ROLES = [
+    ("owner", "Dueño / responsable"),
+    ("purchasing", "Compras"),
+    ("administration", "Administración"),
+    ("billing", "Facturación"),
+    ("technical", "Técnico / diseño"),
+    ("production", "Producción"),
+    ("other", "Otro"),
+]
+
+
+def clean_document(value):
+    return (value or "").replace("-", "").replace(".", "").replace(" ", "")
+
 
 class Client(models.Model):
     company = models.ForeignKey(
         "tenants.Company",
         on_delete=models.CASCADE,
-        related_name="clients"
+        related_name="clients",
     )
 
     entity_type = models.CharField(
         max_length=20,
         choices=ENTITY_TYPES,
-        default="person"
+        default="person",
     )
 
     document_type = models.CharField(
         max_length=10,
         choices=DOCUMENT_TYPES,
-        default="dni"
+        default="dni",
     )
 
-    first_name = models.CharField(
-        max_length=100,
-        blank=True
-    )
-    last_name = models.CharField(
-        max_length=100,
-        blank=True
-    )
+    first_name = models.CharField(max_length=100, blank=True)
+    last_name = models.CharField(max_length=100, blank=True)
     business_name = models.CharField(
         max_length=150,
         blank=True,
-        help_text="Nombre comercial o razón social"
+        help_text="Nombre comercial o razón social",
     )
 
-    dni_cuit = models.CharField(
-        max_length=30,
-        blank=True
-    )
+    dni_cuit = models.CharField(max_length=30, blank=True)
 
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=30, blank=True)
@@ -77,19 +82,19 @@ class Client(models.Model):
     client_type = models.CharField(
         max_length=30,
         choices=CLIENT_TYPES,
-        default="final_consumer"
+        default="final_consumer",
     )
 
     default_sale_type = models.CharField(
         max_length=20,
         choices=SALE_TYPES,
-        default="cash"
+        default="cash",
     )
 
     price_list_type = models.CharField(
         max_length=20,
         choices=PRICE_LIST_TYPES,
-        default="general"
+        default="general",
     )
 
     notes = models.TextField(blank=True)
@@ -99,16 +104,26 @@ class Client(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["company", "active"]),
+            models.Index(fields=["company", "entity_type"]),
+            models.Index(fields=["company", "client_type"]),
+            models.Index(fields=["company", "price_list_type"]),
+            models.Index(fields=["company", "created_at"]),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["company", "document_type", "dni_cuit"],
                 condition=~Q(dni_cuit=""),
-                name="unique_client_document_per_company"
+                name="unique_client_document_per_company",
             )
         ]
+        verbose_name = "Cliente"
+        verbose_name_plural = "Clientes"
 
     def clean(self):
-        document = (self.dni_cuit or "").replace("-", "").replace(".", "").replace(" ", "")
+        document = clean_document(self.dni_cuit)
 
         if self.entity_type == "company":
             if not self.business_name:
@@ -130,12 +145,7 @@ class Client(models.Model):
 
     def save(self, *args, **kwargs):
         if self.dni_cuit:
-            self.dni_cuit = (
-                self.dni_cuit
-                .replace("-", "")
-                .replace(".", "")
-                .replace(" ", "")
-            )
+            self.dni_cuit = clean_document(self.dni_cuit)
 
         self.full_clean()
         super().save(*args, **kwargs)
@@ -146,5 +156,77 @@ class Client(models.Model):
 
         return f"{self.first_name} {self.last_name}".strip()
 
+    @property
+    def display_name(self):
+        return self.full_name() or self.business_name or "Cliente sin nombre"
+
     def __str__(self):
-        return self.full_name() or "Cliente sin nombre"
+        return self.display_name
+
+
+class ClientContact(models.Model):
+    company = models.ForeignKey(
+        "tenants.Company",
+        on_delete=models.CASCADE,
+        related_name="client_contacts",
+    )
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="contacts",
+    )
+
+    name = models.CharField(max_length=150)
+
+    role = models.CharField(
+        max_length=30,
+        choices=CONTACT_ROLES,
+        default="other",
+    )
+
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    whatsapp = models.CharField(max_length=30, blank=True)
+
+    is_primary = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_primary", "name"]
+        indexes = [
+            models.Index(fields=["company", "client"]),
+            models.Index(fields=["company", "active"]),
+            models.Index(fields=["company", "role"]),
+        ]
+        verbose_name = "Contacto de cliente"
+        verbose_name_plural = "Contactos de clientes"
+
+    def clean(self):
+        if self.client and self.company_id != self.client.company_id:
+            raise ValidationError({"client": "El contacto pertenece a otra empresa."})
+
+        if not self.email and not self.phone and not self.whatsapp:
+            raise ValidationError("El contacto necesita al menos email, teléfono o WhatsApp.")
+
+    def save(self, *args, **kwargs):
+        if self.client_id and not self.company_id:
+            self.company = self.client.company
+
+        self.full_clean()
+
+        super().save(*args, **kwargs)
+
+        if self.is_primary:
+            ClientContact.objects.filter(
+                company=self.company,
+                client=self.client,
+                is_primary=True,
+            ).exclude(pk=self.pk).update(is_primary=False)
+
+    def __str__(self):
+        return f"{self.name} - {self.client}"

@@ -752,13 +752,14 @@
                 <span>Material</span>
                 <select
                   [(ngModel)]="planningForm.materialId"
+                  (ngModelChange)="onPlanningMaterialChanged()"
                   [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'"
                 >
                   <option [ngValue]="null">Sin material</option>
 
                   @for (material of materials; track material.id) {
                     <option [ngValue]="material.id">
-                      {{ material.name }}
+                      {{ getMaterialOptionLabel(material) }}
                     </option>
                   }
                 </select>
@@ -771,9 +772,39 @@
                   min="1"
                   [disabled]="getSelectedQueue(selectedJob)?.status !== 'pending'"
                   [(ngModel)]="planningForm.reservedQuantity"
+                  (ngModelChange)="onPlanningQuantityChanged()"
                 />
               </label>
             </div>
+
+            @if (getSelectedQueue(selectedJob)?.status === 'pending' && materials.length > 0) {
+              <div class="planning-material-list">
+                <div class="planning-material-list-header">
+                  <strong>Filamentos disponibles</strong>
+                  <small>El círculo indica si alcanza para la cantidad cargada.</small>
+                </div>
+
+                <div class="planning-material-options">
+                  @for (material of materials; track material.id) {
+                    <button
+                      type="button"
+                      class="planning-material-option"
+                      [class.selected]="planningForm.materialId === material.id"
+                      [ngClass]="getPlanningMaterialAvailabilityClass(material)"
+                      [disabled]="saving"
+                      (click)="planningForm.materialId = material.id; onPlanningMaterialChanged()"
+                    >
+                      <span class="material-dot"></span>
+
+                      <div>
+                        <strong>{{ material.name }}</strong>
+                        <small>{{ getPlanningMaterialAvailabilityDetail(material) }}</small>
+                      </div>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
 
             <label class="planning-notes">
               <span>Notas</span>
@@ -796,6 +827,14 @@
                   <span class="availability-pill neutral">
                     Consultando
                   </span>
+                } @else if (isPlanningAvailabilityMode()) {
+                  <span
+                    class="availability-pill"
+                    [class.ok]="canMaterialCoverPlanning(getSelectedPlanningMaterial())"
+                    [class.danger]="!canMaterialCoverPlanning(getSelectedPlanningMaterial())"
+                  >
+                    {{ getSelectedPlanningMaterialAvailabilityStatusLabel() }}
+                  </span>
                 } @else if (!selectedMaterialAvailability) {
                   <span class="availability-pill neutral">
                     Sin datos
@@ -814,6 +853,22 @@
               @if (materialAvailabilityLoading) {
                 <div class="availability-empty">
                   Calculando gramos requeridos y disponibles...
+                </div>
+              } @else if (isPlanningAvailabilityMode()) {
+                <div class="availability-list">
+                  <div
+                    class="availability-row"
+                    [ngClass]="getPlanningMaterialAvailabilityClass(getSelectedPlanningMaterial())"
+                  >
+                    <div>
+                      <strong>{{ getSelectedPlanningMaterial()?.name }}</strong>
+                      <small>{{ getPlanningMaterialAvailabilityDetail(getSelectedPlanningMaterial()) }}</small>
+                    </div>
+
+                    <span>
+                      {{ getSelectedPlanningMaterialAvailabilityStatusLabel() }}
+                    </span>
+                  </div>
                 </div>
               } @else if (selectedMaterialAvailability?.materials?.length) {
                 <div class="availability-list">
@@ -913,7 +968,29 @@
               @let queue = getSelectedQueue(selectedJob);
               @let queueAction = getSelectedQueueAction(queue);
 
-              @if (queueAction.action) {
+              @if (canReturnToPlanning(selectedJob)) {
+                <button
+                  type="button"
+                  class="secondary-button full-button"
+                  [disabled]="saving"
+                  (click)="returnSelectedToPlanning()"
+                >
+                  Volver a planificación
+                </button>
+              }
+
+              @if (hasSelectedOpenMaterialReservations(selectedJob)) {
+                <button
+                  type="button"
+                  class="secondary-button full-button"
+                  [disabled]="saving"
+                  (click)="consumeSelectedReservedMaterials()"
+                >
+                  {{ saving ? 'Procesando...' : 'Consumir materiales reservados' }}
+                </button>
+              }
+
+              @if (queueAction.action && queueAction.action !== 'mark-planned') {
                 <button
                   type="button"
                   class="primary-button full-button"

@@ -1,38 +1,67 @@
 .navbar {
-  height: 78px;
-  background: #f4f7fb;
+  min-height: 76px;
+  background: #f6f8fc;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 36px;
+  gap: 18px;
+  padding: 0 34px;
+  border-bottom: 1px solid #e5e7eb;
+  color: #0f172a;
 }
 
 .navbar-left,
 .navbar-right {
   display: flex;
   align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.navbar-left {
+  flex: 1;
+}
+
+.mobile-brand {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  font-weight: 900;
+}
+
+.mobile-brand__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 22px;
 }
 
 .search-box {
-  width: 380px;
-  height: 44px;
+  width: min(520px, 100%);
+  height: 46px;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  border: 1px solid #dbe3ef;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.045);
 }
 
 .search-box span {
   color: #64748b;
   font-size: 18px;
+  flex: 0 0 auto;
 }
 
 .search-box input {
   width: 100%;
+  min-width: 0;
   border: 0;
   outline: none;
   background: transparent;
@@ -44,44 +73,65 @@
   color: #94a3b8;
 }
 
-.navbar-right {
-  gap: 14px;
+.search-clear {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: #f1f5f9;
+  color: #475569;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.icon-button,
+.date-button,
+.company-pill {
+  border: 0;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.055);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.icon-button:hover,
+.date-button:hover,
+.company-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.09);
 }
 
 .icon-button {
   position: relative;
-  width: 43px;
-  height: 43px;
-  border: 0;
-  border-radius: 50%;
-  background: #ffffff;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
   display: grid;
   place-items: center;
-  cursor: pointer;
   font-size: 17px;
-  color: #0f172a;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-}
-
-.icon-button:hover,
-.date-button:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09);
 }
 
 .icon-button.has-badge span {
   position: absolute;
   top: -4px;
   right: -3px;
-  min-width: 17px;
-  height: 17px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 5px;
   border-radius: 999px;
   background: #6d28d9;
   color: white;
   font-size: 10px;
-  line-height: 17px;
-  font-weight: 800;
+  line-height: 18px;
+  font-weight: 900;
+  box-shadow: 0 0 0 3px #f6f8fc;
 }
 
 .date-button {
@@ -89,13 +139,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 0;
-  border-radius: 14px;
+  border-radius: 15px;
   padding: 0 16px;
-  background: #ffffff;
-  color: #0f172a;
-  cursor: pointer;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  white-space: nowrap;
 }
 
 .date-button span {
@@ -104,20 +150,53 @@
 
 .date-button strong {
   font-size: 14px;
+  font-weight: 800;
+}
+
+.company-pill {
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  border-radius: 15px;
+  padding: 0 16px;
+  min-width: 126px;
+}
+
+.company-pill span {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.company-pill small {
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11px;
   font-weight: 700;
 }
 
-.date-button small {
-  color: #64748b;
+.mobile-search {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .navbar {
+    padding: 0 22px;
+  }
+
+  .company-pill {
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {
-  .navbar {
-    padding: 0 18px;
+  .mobile-brand {
+    display: flex;
   }
 
   .search-box {
-    width: 240px;
+    max-width: 340px;
   }
 
   .date-button strong {
@@ -125,12 +204,28 @@
   }
 }
 
-@media (max-width: 650px) {
+@media (max-width: 700px) {
+  .navbar {
+    min-height: 68px;
+    padding: 0 16px;
+  }
+
   .search-box {
     display: none;
   }
 
-  .navbar {
-    justify-content: flex-end;
+  .mobile-search {
+    display: grid;
+  }
+
+  .date-button {
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 460px) {
+  .mobile-brand strong,
+  .date-button {
+    display: none;
   }
 }

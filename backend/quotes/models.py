@@ -1,6 +1,8 @@
 import re
 from decimal import Decimal
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
@@ -34,6 +36,19 @@ MULTIPLIER_PRESETS = [
     ("wholesale", "Mayorista x3"),
     ("keychain", "Llavero x2"),
     ("custom", "Personalizado"),
+]
+
+QUOTE_EXTRA_TYPES = [
+    ("shipping", "Envío"),
+    ("tax", "Impuesto"),
+    ("fee", "Recargo"),
+    ("discount", "Descuento"),
+    ("other", "Otro"),
+]
+
+QUOTE_EXTRA_CALCULATION_TYPES = [
+    ("fixed", "Monto fijo"),
+    ("percentage", "Porcentaje"),
 ]
 
 
@@ -289,6 +304,61 @@ class Quote(models.Model):
 
         return self.valid_until < timezone.now().date()
 
+    def get_base_final_price(self):
+        if self.pricing_method == "margin":
+            return (
+                self.total_cost *
+                (Decimal("1") + (self.margin_percent / Decimal("100")))
+            )
+
+        if self.pricing_method == "multiplier":
+            preset_multipliers = {
+                "normal": Decimal("5"),
+                "wholesale": Decimal("3"),
+                "keychain": Decimal("2"),
+            }
+
+            if self.multiplier_preset != "custom":
+                self.cost_multiplier = preset_multipliers.get(
+                    self.multiplier_preset,
+                    Decimal("2")
+                )
+
+            return self.total_cost * self.cost_multiplier
+
+        if self.pricing_method == "manual":
+            return self.manual_price
+
+        return Decimal("0")
+
+    def get_subtotal_amount(self):
+        return self.get_base_final_price()
+
+    def get_extras_total(self):
+        if not self.pk:
+            return Decimal("0")
+
+        return sum(
+            (extra.get_computed_amount() for extra in self.extras.filter(active=True)),
+            Decimal("0"),
+        )
+
+    def get_extra_type_total(self, extra_type):
+        if not self.pk:
+            return Decimal("0")
+
+        return sum(
+            (
+                extra.get_computed_amount()
+                for extra in self.extras.filter(active=True, type=extra_type)
+            ),
+            Decimal("0"),
+        )
+
+    def recalculate_totals(self, save=True):
+        self.save()
+        return self
+
     def save(self, *args, **kwargs):
 
         quantity = Decimal(self.quantity or 1)
@@ -383,33 +453,13 @@ class Quote(models.Model):
             self.extra_cost
         )
 
-        if self.pricing_method == "margin":
-            self.final_price = (
-                self.total_cost *
-                (Decimal("1") + (self.margin_percent / Decimal("100")))
-            )
+        base_final_price = self.get_base_final_price()
+        extras_total = self.get_extras_total() if self.pk else Decimal("0")
 
-        elif self.pricing_method == "multiplier":
-
-            preset_multipliers = {
-                "normal": Decimal("5"),
-                "wholesale": Decimal("3"),
-                "keychain": Decimal("2"),
-            }
-
-            if self.multiplier_preset != "custom":
-                self.cost_multiplier = preset_multipliers.get(
-                    self.multiplier_preset,
-                    Decimal("2")
-                )
-
-            self.final_price = (
-                self.total_cost *
-                self.cost_multiplier
-            )
-
-        elif self.pricing_method == "manual":
-            self.final_price = self.manual_price
+        self.final_price = max(
+            Decimal("0"),
+            base_final_price + extras_total,
+        )
 
         self.expected_profit = self.final_price - self.total_cost
 
@@ -445,6 +495,134 @@ class Quote(models.Model):
 
     def __str__(self):
         return self.quote_number or f"Presupuesto #{self.id}"
+
+
+class QuoteExtra(models.Model):
+
+    quote = models.ForeignKey(
+        Quote,
+        on_delete=models.CASCADE,
+        related_name="extras"
+    )
+
+    type = models.CharField(
+        max_length=30,
+        choices=QUOTE_EXTRA_TYPES,
+        default="other"
+    )
+
+    name = models.CharField(
+        max_length=120,
+        default="Extra"
+    )
+
+    calculation_type = models.CharField(
+        max_length=20,
+        choices=QUOTE_EXTRA_CALCULATION_TYPES,
+        default="fixed"
+    )
+
+    percentage = models.DecimalField(
+        max_digits=7,
+        decimal_places=3,
+        default=0,
+        help_text="Porcentaje aplicado sobre el subtotal del presupuesto cuando calculation_type=percentage."
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text="Monto fijo o monto manual. Para porcentajes, el monto calculado se expone por serializer."
+    )
+
+    active = models.BooleanField(default=True)
+
+    notes = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_quote_extras"
+    )
+
+    idempotency_key = models.CharField(
+        max_length=120,
+        blank=True,
+        null=True
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["type", "name", "id"]
+        verbose_name = "Extra de presupuesto"
+        verbose_name_plural = "Extras de presupuestos"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["quote", "idempotency_key"],
+                condition=models.Q(idempotency_key__isnull=False),
+                name="unique_quote_extra_idempotency_key"
+            ),
+        ]
+
+    def clean(self):
+        if self.percentage < 0:
+            raise ValidationError({
+                "percentage": "El porcentaje no puede ser negativo."
+            })
+
+        if self.amount < 0:
+            raise ValidationError({
+                "amount": "El monto no puede ser negativo. Usá tipo descuento para restar."
+            })
+
+        if self.calculation_type == "percentage" and self.percentage <= 0:
+            raise ValidationError({
+                "percentage": "El porcentaje debe ser mayor a cero."
+            })
+
+    def get_base_amount(self):
+        if not self.quote_id:
+            return Decimal("0")
+
+        return self.quote.get_subtotal_amount()
+
+    def get_computed_amount(self):
+        if not self.active:
+            return Decimal("0")
+
+        if self.calculation_type == "percentage":
+            value = (
+                self.get_base_amount() *
+                Decimal(str(self.percentage or 0)) /
+                Decimal("100")
+            )
+        else:
+            value = Decimal(str(self.amount or 0))
+
+        if self.type == "discount":
+            return -abs(value)
+
+        return value
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+        self.quote.recalculate_totals(save=True)
+
+    def delete(self, *args, **kwargs):
+        quote = self.quote
+        result = super().delete(*args, **kwargs)
+        quote.recalculate_totals(save=True)
+        return result
+
+    def __str__(self):
+        return f"{self.quote} - {self.name}"
 
 
 class QuoteVersion(models.Model):
@@ -502,6 +680,14 @@ class QuoteAttachment(models.Model):
     )
 
     description = models.TextField(blank=True)
+
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="quote_attachments"
+    )
 
     uploaded_at = models.DateTimeField(auto_now_add=True)
 

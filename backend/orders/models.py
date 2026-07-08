@@ -56,6 +56,19 @@ PAYMENT_STATUS = [
     ("cancelled", "Cancelado"),
 ]
 
+ORDER_EXTRA_TYPES = [
+    ("shipping", "Envío"),
+    ("tax", "Impuesto"),
+    ("fee", "Recargo"),
+    ("discount", "Descuento"),
+    ("other", "Otro"),
+]
+
+ORDER_EXTRA_CALCULATION_TYPES = [
+    ("fixed", "Monto fijo"),
+    ("percentage", "Porcentaje"),
+]
+
 ORDER_PRIORITY = [
     ("low", "Baja"),
     ("normal", "Normal"),
@@ -269,13 +282,25 @@ class Order(models.Model):
         else:
             self.payment_status = "paid"
 
+    def get_items_subtotal(self):
+        return sum(
+            (item.total_price for item in self.items.filter(active=True)),
+            Decimal("0"),
+        )
+
+    def get_extras_total(self):
+        return sum(
+            (extra.get_computed_amount() for extra in self.extras.filter(active=True)),
+            Decimal("0"),
+        )
+
     def recalculate_totals(self, save=True):
         items = self.items.filter(active=True)
 
-        self.final_price = sum(
-            (item.total_price for item in items),
-            Decimal("0"),
-        )
+        subtotal = self.get_items_subtotal()
+        extras_total = self.get_extras_total()
+
+        self.final_price = max(Decimal("0"), subtotal + extras_total)
 
         self.estimated_cost = sum(
             (item.estimated_cost for item in items),
@@ -600,6 +625,129 @@ class OrderItem(models.Model):
 
         super().save(*args, **kwargs)
 
+        self.order.recalculate_totals(save=True)
+
+    def delete(self, *args, **kwargs):
+        order = self.order
+        result = super().delete(*args, **kwargs)
+        order.recalculate_totals(save=True)
+        return result
+
+    def __str__(self):
+        return f"{self.order} - {self.name}"
+
+
+class OrderExtra(models.Model):
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="extras",
+    )
+
+    type = models.CharField(
+        max_length=30,
+        choices=ORDER_EXTRA_TYPES,
+        default="other",
+    )
+
+    name = models.CharField(
+        max_length=120,
+        default="Extra",
+    )
+
+    calculation_type = models.CharField(
+        max_length=20,
+        choices=ORDER_EXTRA_CALCULATION_TYPES,
+        default="fixed",
+    )
+
+    percentage = models.DecimalField(
+        max_digits=7,
+        decimal_places=3,
+        default=0,
+        help_text="Porcentaje aplicado sobre el subtotal de ítems cuando calculation_type=percentage.",
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text="Monto fijo o monto manual. Para porcentajes, el monto calculado se expone por serializer.",
+    )
+
+    active = models.BooleanField(default=True)
+
+    notes = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_order_extras",
+    )
+
+    idempotency_key = models.CharField(
+        max_length=120,
+        blank=True,
+        null=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["type", "name", "id"]
+        verbose_name = "Extra de pedido"
+        verbose_name_plural = "Extras de pedidos"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "idempotency_key"],
+                condition=models.Q(idempotency_key__isnull=False),
+                name="unique_order_extra_idempotency_key",
+            ),
+        ]
+
+    def clean(self):
+        if self.percentage < 0:
+            raise ValidationError({
+                "percentage": "El porcentaje no puede ser negativo."
+            })
+
+        if self.amount < 0:
+            raise ValidationError({
+                "amount": "El monto no puede ser negativo. Usá tipo descuento para restar."
+            })
+
+        if self.calculation_type == "percentage" and self.percentage <= 0:
+            raise ValidationError({
+                "percentage": "El porcentaje debe ser mayor a cero."
+            })
+
+    def get_base_amount(self):
+        if not self.order_id:
+            return Decimal("0")
+
+        return self.order.get_items_subtotal()
+
+    def get_computed_amount(self):
+        if not self.active:
+            return Decimal("0")
+
+        if self.calculation_type == "percentage":
+            value = self.get_base_amount() * Decimal(str(self.percentage or 0)) / Decimal("100")
+        else:
+            value = Decimal(str(self.amount or 0))
+
+        if self.type == "discount":
+            return -abs(value)
+
+        return value
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
         self.order.recalculate_totals(save=True)
 
     def delete(self, *args, **kwargs):

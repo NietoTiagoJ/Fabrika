@@ -2,6 +2,8 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
+import { environment } from '../../../environments/environment';
+
 /* =========================
    COMMON
 ========================= */
@@ -265,7 +267,7 @@ export interface ReportsFilters {
   providedIn: 'root',
 })
 export class ReportsService {
-  private readonly apiUrl = 'http://127.0.0.1:8000/api/reports';
+  private readonly apiUrl = `${environment.apiUrl}/reports`;
 
   constructor(private http: HttpClient) {}
 

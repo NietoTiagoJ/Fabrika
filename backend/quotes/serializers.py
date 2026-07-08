@@ -2,15 +2,113 @@ from rest_framework import serializers
 
 from .models import (
     Quote,
+    QuoteExtra,
     QuoteVersion,
     QuoteAttachment,
 )
+
+
+class QuoteExtraSerializer(serializers.ModelSerializer):
+    computed_amount = serializers.SerializerMethodField()
+    base_amount = serializers.SerializerMethodField()
+    created_by_username = serializers.CharField(
+        source="created_by.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = QuoteExtra
+        fields = [
+            "id",
+            "quote",
+            "type",
+            "name",
+            "calculation_type",
+            "percentage",
+            "amount",
+            "computed_amount",
+            "base_amount",
+            "active",
+            "notes",
+            "created_by",
+            "created_by_username",
+            "idempotency_key",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "computed_amount",
+            "base_amount",
+            "created_by",
+            "created_by_username",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_computed_amount(self, obj):
+        return obj.get_computed_amount()
+
+    def get_base_amount(self, obj):
+        return obj.get_base_amount()
+
+
+class QuoteAttachmentSerializer(serializers.ModelSerializer):
+    file_url = serializers.SerializerMethodField()
+    uploaded_by_username = serializers.CharField(
+        source="uploaded_by.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = QuoteAttachment
+        fields = [
+            "id",
+            "quote",
+            "file",
+            "file_url",
+            "description",
+            "uploaded_by",
+            "uploaded_by_username",
+            "uploaded_at",
+        ]
+        read_only_fields = [
+            "file_url",
+            "uploaded_by",
+            "uploaded_by_username",
+            "uploaded_at",
+        ]
+
+    def get_file_url(self, obj):
+        request = self.context.get("request")
+
+        if not obj.file:
+            return ""
+
+        try:
+            url = obj.file.url
+        except Exception:
+            return ""
+
+        if request:
+            return request.build_absolute_uri(url)
+
+        return url
 
 
 class QuoteSerializer(serializers.ModelSerializer):
 
     client_name = serializers.CharField(
         source="client.name",
+        read_only=True
+    )
+
+    client_email = serializers.CharField(
+        source="client.email",
+        read_only=True
+    )
+
+    client_phone = serializers.CharField(
+        source="client.phone",
         read_only=True
     )
 
@@ -24,6 +122,11 @@ class QuoteSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    material_sku = serializers.CharField(
+        source="material.sku",
+        read_only=True
+    )
+
     printer_name = serializers.CharField(
         source="printer.name",
         read_only=True
@@ -32,6 +135,23 @@ class QuoteSerializer(serializers.ModelSerializer):
     is_expired = serializers.BooleanField(
         read_only=True
     )
+
+    extras = QuoteExtraSerializer(
+        many=True,
+        read_only=True,
+    )
+
+    attachments = QuoteAttachmentSerializer(
+        many=True,
+        read_only=True,
+    )
+
+    subtotal_amount = serializers.SerializerMethodField()
+    extras_total = serializers.SerializerMethodField()
+    shipping_total = serializers.SerializerMethodField()
+    tax_total = serializers.SerializerMethodField()
+    fee_total = serializers.SerializerMethodField()
+    discount_total = serializers.SerializerMethodField()
 
     class Meta:
         model = Quote
@@ -48,6 +168,12 @@ class QuoteSerializer(serializers.ModelSerializer):
             "total_cost",
             "final_price",
             "expected_profit",
+            "subtotal_amount",
+            "extras_total",
+            "shipping_total",
+            "tax_total",
+            "fee_total",
+            "discount_total",
             "valid_until",
             "sent_at",
             "approved_at",
@@ -56,6 +182,24 @@ class QuoteSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+
+    def get_subtotal_amount(self, obj):
+        return obj.get_subtotal_amount()
+
+    def get_extras_total(self, obj):
+        return obj.get_extras_total()
+
+    def get_shipping_total(self, obj):
+        return obj.get_extra_type_total("shipping")
+
+    def get_tax_total(self, obj):
+        return obj.get_extra_type_total("tax")
+
+    def get_fee_total(self, obj):
+        return obj.get_extra_type_total("fee")
+
+    def get_discount_total(self, obj):
+        return obj.get_extra_type_total("discount")
 
     def validate(self, data):
 
@@ -170,11 +314,4 @@ class QuoteVersionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = QuoteVersion
-        fields = "__all__"
-
-
-class QuoteAttachmentSerializer(serializers.ModelSerializer):
-
-    class Meta:
-        model = QuoteAttachment
         fields = "__all__"

@@ -3,7 +3,7 @@
   <header class="finance-header">
     <div>
       <h1>Finanzas</h1>
-      <p>Control de caja, cobros, pagos y movimientos financieros.</p>
+      <p>Control de caja, cobros, pagos, cuentas y rentabilidad.</p>
     </div>
 
     <div class="header-actions">
@@ -12,6 +12,14 @@
         [(ngModel)]="selectedMonth"
         (change)="loadDashboard()"
       />
+
+      <button
+        type="button"
+        class="secondary-btn"
+        (click)="setupDefaults()"
+      >
+        ⚙ Datos base
+      </button>
 
       <button
         type="button"
@@ -31,69 +39,58 @@
     </div>
   </header>
 
-  <div
-    *ngIf="loading"
-    class="state-card"
-  >
+  <div *ngIf="loading" class="state-card">
     Cargando información financiera...
   </div>
 
-  <div
-    *ngIf="error"
-    class="error-card"
-  >
+  <div *ngIf="error" class="error-card">
     {{ error }}
   </div>
 
   <ng-container *ngIf="summary as summaryData">
 
     <nav class="finance-tabs">
-      <button
-        type="button"
-        [class.active]="isTabActive('summary')"
-        (click)="setActiveTab('summary')"
-      >
+      <button type="button" [class.active]="isTabActive('summary')" (click)="setActiveTab('summary')">
         Resumen
       </button>
-
-      <button
-        type="button"
-        [class.active]="isTabActive('movements')"
-        (click)="setActiveTab('movements')"
-      >
+      <button type="button" [class.active]="isTabActive('cashflow')" (click)="setActiveTab('cashflow')">
+        Cashflow
+      </button>
+      <button type="button" [class.active]="isTabActive('movements')" (click)="setActiveTab('movements')">
         Movimientos
       </button>
-
-      <button
-        type="button"
-        [class.active]="isTabActive('collections')"
-        (click)="setActiveTab('collections')"
-      >
-        Cobros
+      <button type="button" [class.active]="isTabActive('collections')" (click)="setActiveTab('collections')">
+        Cobranzas
       </button>
-
-      <button
-        type="button"
-        [class.active]="isTabActive('costs')"
-        (click)="setActiveTab('costs')"
-      >
+      <button type="button" [class.active]="isTabActive('accounts')" (click)="setActiveTab('accounts')">
+        Cuentas
+      </button>
+      <button type="button" [class.active]="isTabActive('categories')" (click)="setActiveTab('categories')">
+        Categorías
+      </button>
+      <button type="button" [class.active]="isTabActive('paymentMethods')" (click)="setActiveTab('paymentMethods')">
+        Métodos de pago
+      </button>
+      <button type="button" [class.active]="isTabActive('costs')" (click)="setActiveTab('costs')">
         Costos
       </button>
-
-      <button
-        type="button"
-        [class.active]="isTabActive('profitability')"
-        (click)="setActiveTab('profitability')"
-      >
+      <button type="button" [class.active]="isTabActive('profitability')" (click)="setActiveTab('profitability')">
         Rentabilidad
       </button>
-
-      <button
-        type="button"
-        [class.active]="isTabActive('goals')"
-        (click)="setActiveTab('goals')"
-      >
+      <button type="button" [class.active]="isTabActive('reserves')" (click)="setActiveTab('reserves')">
+        Reservas
+      </button>
+      <button type="button" [class.active]="isTabActive('goals')" (click)="setActiveTab('goals')">
         Objetivos
+      </button>
+      <button type="button" [class.active]="isTabActive('distributions')" (click)="setActiveTab('distributions')">
+        Distribuciones
+      </button>
+      <button type="button" [class.active]="isTabActive('attachments')" (click)="setActiveTab('attachments')">
+        Comprobantes
+      </button>
+      <button type="button" [class.active]="isTabActive('periods')" (click)="setActiveTab('periods')">
+        Períodos
       </button>
     </nav>
 
@@ -104,170 +101,96 @@
     <ng-container *ngIf="isTabActive('summary')">
 
       <section class="top-metrics">
-
         <article class="metric-card">
           <div class="metric-head">
             <div class="metric-icon wallet">▣</div>
             <span>Caja disponible</span>
           </div>
-
           <strong [class.negative]="!cashIsPositive">
             {{ formatMoney(summaryData.current_cash) }}
           </strong>
-
-          <small>
-            Actualizado con movimientos reales
-          </small>
+          <small>Saldo de cuentas activas incluidas en cashflow.</small>
         </article>
 
         <article class="metric-card">
           <div class="metric-head">
             <div class="metric-icon result">↗</div>
-            <span>Resultado del mes</span>
+            <span>Resultado real</span>
           </div>
-
-          <strong
-            [class.positive]="resultIsPositive"
-            [class.negative]="!resultIsPositive"
-          >
+          <strong [class.positive]="resultIsPositive" [class.negative]="!resultIsPositive">
             {{ formatMoney(summaryData.real_result) }}
           </strong>
-
-          <small>
-            Cobrado {{ formatMoney(summaryData.collected) }} - costos {{ formatMoney(summaryData.costs_paid) }}
-          </small>
+          <small>Cobrado {{ formatMoney(summaryData.collected) }} - costos {{ formatMoney(summaryData.costs_paid) }}</small>
         </article>
 
         <article class="metric-card">
           <div class="metric-head">
             <div class="metric-icon target">◎</div>
-            <span>Cobrado / Facturado</span>
+            <span>Cobrado / facturado</span>
           </div>
-
-          <strong>
-            {{ formatMoney(summaryData.collected) }} / {{ formatMoney(summaryData.billed) }}
-          </strong>
-
+          <strong>{{ formatMoney(summaryData.collected) }} / {{ formatMoney(summaryData.billed) }}</strong>
           <div class="progress-track">
-            <div
-              class="progress-fill violet"
-              [style.width.%]="collectionProgress"
-            ></div>
+            <div class="progress-fill violet" [style.width.%]="collectionProgress"></div>
           </div>
-
-          <small>
-            {{ collectionProgress }}% de lo facturado ya fue cobrado
-          </small>
+          <small>{{ collectionProgress }}% de lo facturado ya fue cobrado.</small>
         </article>
 
         <article class="metric-card">
           <div class="metric-head">
             <div class="metric-icon shield">⬡</div>
-            <span>Costos fijos cubiertos</span>
+            <span>Caja proyectada</span>
           </div>
-
-          <strong [class.positive]="fixedCostsCoveredProgress >= 100">
-            {{ fixedCostsCoveredProgress }}%
+          <strong [class.positive]="projectedCashIsPositive" [class.negative]="!projectedCashIsPositive">
+            {{ formatMoney(summaryData.projected_cash) }}
           </strong>
-
-          <div class="progress-track">
-            <div
-              class="progress-fill green"
-              [style.width.%]="fixedCostsCoveredProgress"
-            ></div>
-          </div>
-
-          <small>
-            Caja proyectada: {{ formatMoney(summaryData.projected_cash) }}
-          </small>
+          <small>Actual + cobros pendientes - costos pendientes.</small>
         </article>
-
       </section>
 
       <section class="middle-grid">
-
         <article class="panel-card payments-card">
           <div class="panel-head">
-            <h2>
-              Próximos pagos
-              <b class="red-pill">{{ pendingCosts.length }}</b>
-            </h2>
-
-            <a (click)="setActiveTab('costs')">Ver todos</a>
+            <div>
+              <h2>Próximos pagos <b class="red-pill">{{ pendingCosts.length }}</b></h2>
+              <p>Costos pendientes de pago.</p>
+            </div>
+            <button type="button" class="small-outline-btn" (click)="setActiveTab('costs')">Ver costos</button>
           </div>
 
           <div class="payment-list">
-
-            <div
-              *ngFor="let cost of topPendingCosts; trackBy: trackCost"
-              class="payment-item"
-            >
-              <div class="payment-icon dark">
-                {{ getInitials(cost.supplier || cost.name) }}
-              </div>
-
+            <div *ngFor="let cost of topPendingCosts; trackBy: trackCost" class="payment-item">
+              <div class="payment-icon dark">{{ getInitials(cost.supplier || cost.name) }}</div>
               <div class="payment-main">
                 <strong>{{ cost.name }}</strong>
                 <span>{{ cost.supplier || cost.category_name || 'Costo registrado' }}</span>
               </div>
-
               <div class="payment-date">
                 <b>{{ getCostDueLabel(cost) }}</b>
                 <span>{{ formatDate(cost.due_date) }}</span>
               </div>
-
-              <strong class="payment-amount">
-                {{ formatMoney(getCostAmount(cost)) }}
-              </strong>
+              <strong class="payment-amount">{{ formatMoney(getCostAmount(cost)) }}</strong>
             </div>
 
-            <div
-              *ngIf="topPendingCosts.length === 0"
-              class="empty-box"
-            >
+            <div *ngIf="topPendingCosts.length === 0" class="empty-box">
               No hay pagos pendientes.
             </div>
-
           </div>
-
-          <button
-            type="button"
-            class="link-button"
-            (click)="setActiveTab('costs')"
-          >
-            Ver todos los pagos →
-          </button>
         </article>
 
         <article class="panel-card overdue-card">
           <div class="panel-head">
-            <h2>
-              Facturas vencidas
-              <b class="red-pill">{{ overdueCosts.length }}</b>
-            </h2>
+            <div>
+              <h2>Facturas vencidas <b class="red-pill">{{ overdueCosts.length }}</b></h2>
+              <p>Pagos atrasados o vencidos.</p>
+            </div>
           </div>
 
-          <strong class="big-red">
-            {{ formatMoney(summaryData.costs_pending) }}
-          </strong>
-
-          <p>
-            Costos pendientes registrados para la empresa
-          </p>
+          <strong class="big-red">{{ formatMoney(summaryData.costs_pending) }}</strong>
 
           <div class="mini-list">
-            <div
-              *ngFor="let cost of topOverdueCosts; trackBy: trackCost"
-            >
-              <span>
-                {{ cost.name }}
-                <small>{{ cost.supplier || 'Sin proveedor' }}</small>
-              </span>
-
-              <strong>
-                {{ formatMoney(getCostAmount(cost)) }}
-                <small class="danger-small">{{ getCostDueLabel(cost) }}</small>
-              </strong>
+            <div *ngFor="let cost of topOverdueCosts; trackBy: trackCost">
+              <span>{{ cost.name }} <small>{{ cost.supplier || 'Sin proveedor' }}</small></span>
+              <strong>{{ formatMoney(getCostAmount(cost)) }} <small class="danger-small">{{ getCostDueLabel(cost) }}</small></strong>
             </div>
 
             <div *ngIf="topOverdueCosts.length === 0">
@@ -275,276 +198,203 @@
               <strong>$ 0</strong>
             </div>
           </div>
-
-          <button
-            type="button"
-            class="link-button"
-            (click)="setActiveTab('costs')"
-          >
-            Ver todas las vencidas →
-          </button>
         </article>
 
         <article class="panel-card collections-card">
           <div class="panel-head">
-            <h2>Cobros pendientes ⓘ</h2>
+            <div>
+              <h2>Cobros pendientes</h2>
+              <p>Pedidos con saldo por cobrar.</p>
+            </div>
+            <button type="button" class="small-outline-btn" (click)="setActiveTab('collections')">Ver cobranzas</button>
           </div>
 
-          <strong class="big-green">
-            {{ formatMoney(summaryData.pending_collection) }}
-          </strong>
+          <strong class="big-green">{{ formatMoney(summaryData.pending_collection) }}</strong>
+          <p>{{ collections.length }} pedidos con deuda registrada.</p>
 
-          <p>
-            {{ topCollections.length }} pedidos con saldo por cobrar
-          </p>
+          <div class="legend-list flat">
+            <div *ngFor="let collection of topCollections; trackBy: trackCollection">
+              <i class="dot green-dot"></i>
+              <span>{{ collection.client_name }}</span>
+              <strong>{{ formatMoney(collection.pending_amount) }}</strong>
+            </div>
 
-          <div class="donut-area">
-            <div class="donut"></div>
-
-            <div class="legend-list">
-              <div
-                *ngFor="let collection of topCollections; trackBy: trackCollection"
-              >
-                <i class="dot green-dot"></i>
-                <span>{{ collection.client_name }}</span>
-                <strong>{{ formatMoney(collection.pending_amount) }}</strong>
-              </div>
-
-              <div *ngIf="topCollections.length === 0">
-                <i class="dot green-dot"></i>
-                <span>Sin deudas</span>
-                <strong>$ 0</strong>
-              </div>
+            <div *ngIf="topCollections.length === 0">
+              <i class="dot green-dot"></i>
+              <span>Sin deudas</span>
+              <strong>$ 0</strong>
             </div>
           </div>
-
-          <button
-            type="button"
-            class="link-button"
-            (click)="setActiveTab('collections')"
-          >
-            Ver todos los cobros →
-          </button>
         </article>
-
       </section>
 
       <section class="analysis-grid">
-
         <article class="panel-card cashflow-card">
           <div class="panel-head">
-            <h2>
-              Flujo de caja proyectado
-              <span>(próximos 30 días)</span>
-            </h2>
-          </div>
-
-          <div class="cashflow-content">
-            <div class="chart-box">
-              <svg viewBox="0 0 720 260" preserveAspectRatio="none">
-                <line x1="0" y1="130" x2="720" y2="130" class="axis"></line>
-                <line x1="0" y1="65" x2="720" y2="65" class="grid-line"></line>
-                <line x1="0" y1="195" x2="720" y2="195" class="grid-line"></line>
-
-                <polyline
-                  class="line income-line"
-                  points="0,145 80,120 160,108 240,82 320,88 400,104 480,92 560,98 640,82 720,48"
-                ></polyline>
-
-                <polyline
-                  class="line expense-line"
-                  points="0,145 80,150 160,158 240,150 320,178 400,160 480,188 560,196 640,180 720,150"
-                ></polyline>
-
-                <polyline
-                  class="line result-line"
-                  points="0,145 80,158 160,172 240,190 320,198 400,200 480,205 560,215 640,225 720,232"
-                ></polyline>
-              </svg>
-
-              <div class="chart-labels">
-                <span>Inicio</span>
-                <span>Semana 1</span>
-                <span>Semana 2</span>
-                <span>Semana 3</span>
-                <span>Semana 4</span>
-              </div>
-
-              <div class="chart-legend">
-                <span><i class="green-line"></i> Ingresos</span>
-                <span><i class="red-line"></i> Egresos</span>
-                <span><i class="violet-line"></i> Resultado</span>
-              </div>
+            <div>
+              <h2>Lectura de caja</h2>
+              <p>Información accionable del período seleccionado.</p>
             </div>
-
-            <aside class="projection-boxes">
-              <div>
-                <span>Ingresos esperados</span>
-                <strong class="positive">{{ formatMoney(summaryData.pending_collection) }}</strong>
-              </div>
-
-              <div>
-                <span>Egresos esperados</span>
-                <strong class="negative">{{ formatMoney(summaryData.costs_pending) }}</strong>
-              </div>
-
-              <div>
-                <span>Resultado proyectado</span>
-                <strong class="violet-text">{{ formatMoney(summaryData.projected_cash) }}</strong>
-              </div>
-            </aside>
           </div>
 
-          <button
-            type="button"
-            class="link-button"
-            (click)="setActiveTab('movements')"
-          >
-            Ver flujo de caja completo →
+          <div class="finance-reading-grid">
+            <div class="reading-box">
+              <span>Ingresos cobrados</span>
+              <strong class="positive">{{ formatMoney(summaryData.collected) }}</strong>
+            </div>
+            <div class="reading-box">
+              <span>Egresos pagados</span>
+              <strong class="negative">{{ formatMoney(summaryData.costs_paid) }}</strong>
+            </div>
+            <div class="reading-box">
+              <span>Pendiente de cobro</span>
+              <strong class="positive">{{ formatMoney(summaryData.pending_collection) }}</strong>
+            </div>
+            <div class="reading-box">
+              <span>Pendiente de pago</span>
+              <strong class="negative">{{ formatMoney(summaryData.costs_pending) }}</strong>
+            </div>
+          </div>
+
+          <button type="button" class="link-button" (click)="setActiveTab('movements')">
+            Ver movimientos →
           </button>
         </article>
 
         <article class="panel-card expense-card">
           <div class="panel-head">
-            <h2>
-              ¿En qué se fue la plata?
-              <span>(Este mes)</span>
-            </h2>
-          </div>
-
-          <div class="expense-content">
-            <div class="big-donut"></div>
-
-            <div class="expense-list">
-              <div
-                *ngFor="let item of expenseCategories; trackBy: trackCategory"
-              >
-                <i class="dot violet-dot"></i>
-                <span>{{ item.category }}</span>
-                <b>{{ getCategoryPercent(item, totalExpenseByCategory) }}%</b>
-                <strong>{{ formatMoney(item.amount) }}</strong>
-              </div>
-
-              <div *ngIf="expenseCategories.length === 0" class="empty-mini">
-                No hay egresos registrados.
-              </div>
+            <div>
+              <h2>¿En qué se fue la plata?</h2>
+              <p>Egresos por categoría.</p>
             </div>
           </div>
 
-          <button
-            type="button"
-            class="link-button"
-            (click)="setActiveTab('movements')"
-          >
-            Ver análisis de gastos →
-          </button>
-        </article>
+          <div class="expense-list compact-list">
+            <div *ngFor="let item of expenseCategories; trackBy: trackCategory">
+              <i class="dot violet-dot"></i>
+              <span>{{ item.category }}</span>
+              <b>{{ getCategoryPercent(item, totalExpenseByCategory) }}%</b>
+              <strong>{{ formatMoney(item.amount) }}</strong>
+            </div>
 
+            <div *ngIf="expenseCategories.length === 0" class="empty-mini">
+              No hay egresos registrados.
+            </div>
+          </div>
+        </article>
       </section>
 
       <section class="bottom-grid">
+        <article class="panel-card goals-card">
+          <div class="panel-head">
+            <div>
+              <h2>Cuentas principales</h2>
+              <p>Saldo activo cargado en Finanzas.</p>
+            </div>
+            <button type="button" class="small-outline-btn" (click)="setActiveTab('accounts')">Administrar</button>
+          </div>
+
+          <div class="account-mini-list">
+            <div *ngFor="let account of activeAccounts.slice(0, 4); trackBy: trackAccount">
+              <span>{{ account.name }} <small>{{ getAccountTypeLabel(account.account_type) }}</small></span>
+              <strong>{{ formatMoney(account.current_balance) }}</strong>
+            </div>
+
+            <div *ngIf="activeAccounts.length === 0" class="empty-box">
+              Todavía no hay cuentas activas. Usá “Datos base”.
+            </div>
+          </div>
+        </article>
 
         <article class="panel-card profitability-card">
           <div class="panel-head">
-            <h2>Rentabilidad ⓘ</h2>
+            <div>
+              <h2>Rentabilidad rápida</h2>
+              <p>Resultado sobre facturación del período.</p>
+            </div>
+            <button type="button" class="small-outline-btn" (click)="setActiveTab('profitability')">Ver detalle</button>
           </div>
 
-          <div class="profitability-grid">
+          <div class="profitability-grid two-cols">
             <div class="profit-box">
-              <span>Rentabilidad promedio</span>
-              <strong class="violet-text">
-                {{ profitabilityPercent }}%
-              </strong>
-              <small>Margen sobre ventas</small>
+              <span>Margen actual</span>
+              <strong class="violet-text">{{ profitabilityPercent }}%</strong>
+              <small>Resultado real / facturado</small>
             </div>
-
             <div class="profit-box">
-              <span>Más rentable</span>
-              <strong class="positive">Cobros directos</strong>
-              <small>Mejor flujo de caja</small>
-            </div>
-
-            <div class="profit-box">
-              <span>Menos rentable</span>
-              <strong class="negative">Costos altos</strong>
-              <small>Controlar egresos</small>
+              <span>Cobertura de costos</span>
+              <strong [class.positive]="fixedCostsCoveredProgress >= 100">{{ fixedCostsCoveredProgress }}%</strong>
+              <small>Cobrado vs costos totales</small>
             </div>
           </div>
-
-          <button
-            type="button"
-            class="link-button"
-            (click)="setActiveTab('profitability')"
-          >
-            Ver rentabilidad →
-          </button>
         </article>
+      </section>
+    </ng-container>
 
-        <article class="panel-card goals-card">
-          <div class="panel-head">
-            <h2>Objetivos financieros</h2>
 
-            <button
-              type="button"
-              class="small-outline-btn"
-              (click)="setActiveTab('goals')"
-            >
-              Editar objetivos
-            </button>
-          </div>
 
-          <div class="goals-grid">
-            <div class="goal-box">
-              <span>Objetivo mensual</span>
-              <strong>{{ formatMoney(monthlyGoalValue) }}</strong>
-              <small>{{ collectionProgress }}% alcanzado</small>
+    <!-- ========================= -->
+    <!-- CASHFLOW REAL -->
+    <!-- ========================= -->
 
-              <div class="progress-track">
-                <div
-                  class="progress-fill violet"
-                  [style.width.%]="collectionProgress"
-                ></div>
-              </div>
-            </div>
-
-            <div class="goal-box">
-              <span>Cobro mensual</span>
-              <strong>{{ formatMoney(summaryData.collected) }}</strong>
-              <small>{{ collectionProgress }}% cobrado</small>
-
-              <div class="progress-track">
-                <div
-                  class="progress-fill violet"
-                  [style.width.%]="collectionProgress"
-                ></div>
-              </div>
-            </div>
-
-            <div class="goal-box">
-              <span>Caja proyectada</span>
-              <strong>{{ formatMoney(summaryData.projected_cash) }}</strong>
-              <small>Después de pendientes</small>
-
-              <div class="progress-track">
-                <div
-                  class="progress-fill violet"
-                  [style.width.%]="projectedCashIsPositive ? 75 : 25"
-                ></div>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            class="link-button"
-            (click)="setActiveTab('goals')"
-          >
-            Ver todos los objetivos →
-          </button>
+    <ng-container *ngIf="isTabActive('cashflow')">
+      <section class="movement-summary-grid">
+        <article class="movement-summary-card">
+          <span>Caja inicial</span>
+          <strong>{{ formatMoney(summaryData.current_cash) }}</strong>
         </article>
-
+        <article class="movement-summary-card">
+          <span>Mínimo proyectado</span>
+          <strong [class.positive]="cashflowMinimumBalance >= 0" [class.negative]="cashflowMinimumBalance < 0">{{ formatMoney(cashflowMinimumBalance) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Días críticos</span>
+          <strong [class.negative]="cashflowCriticalDays.length > 0">{{ cashflowCriticalDays.length }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Caja final 30 días</span>
+          <strong>{{ formatMoney(cashflowProjectionRows[cashflowProjectionRows.length - 1]?.balance) }}</strong>
+        </article>
       </section>
 
+      <section class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Flujo de caja proyectado real</h2>
+            <p>Usa caja actual, cobranzas pendientes, costos pendientes y movimientos pendientes por fecha.</p>
+          </div>
+        </div>
+
+        <div class="simple-table-wrapper">
+          <table class="simple-table cashflow-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th class="text-right">Ingresos esperados</th>
+                <th class="text-right">Egresos esperados</th>
+                <th class="text-right">Caja proyectada</th>
+                <th>Lectura</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of nextCashflowRows">
+                <td><strong>{{ formatDate(row.date) }}</strong></td>
+                <td class="text-right positive">{{ formatMoney(row.income) }}</td>
+                <td class="text-right negative">{{ formatMoney(row.expense) }}</td>
+                <td class="text-right" [class.positive]="row.balance >= 0" [class.negative]="row.balance < 0">{{ formatMoney(row.balance) }}</td>
+                <td>
+                  <span class="status-badge" [class.status-completed]="row.warning === 'ok'" [class.status-pending]="row.warning === 'attention'" [class.status-cancelled]="row.warning === 'critical'">
+                    {{ row.warning === 'critical' ? 'Caja negativa' : row.warning === 'attention' ? 'Atención' : 'OK' }}
+                  </span>
+                </td>
+              </tr>
+              <tr *ngIf="nextCashflowRows.length === 0">
+                <td colspan="5" class="empty-table">No hay eventos de caja proyectados para los próximos 30 días.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </ng-container>
 
     <!-- ========================= -->
@@ -552,28 +402,21 @@
     <!-- ========================= -->
 
     <ng-container *ngIf="isTabActive('movements')">
-
       <section class="movement-summary-grid">
         <article class="movement-summary-card">
           <span>Ingresos del período</span>
           <strong class="positive">{{ formatMoney(movementIncomeTotal) }}</strong>
         </article>
-
         <article class="movement-summary-card">
           <span>Egresos del período</span>
           <strong class="negative">{{ formatMoney(movementExpenseTotal) }}</strong>
         </article>
-
         <article class="movement-summary-card">
           <span>Balance movimientos</span>
-          <strong
-            [class.positive]="movementBalanceTotal >= 0"
-            [class.negative]="movementBalanceTotal < 0"
-          >
+          <strong [class.positive]="movementBalanceTotal >= 0" [class.negative]="movementBalanceTotal < 0">
             {{ formatMoney(movementBalanceTotal) }}
           </strong>
         </article>
-
         <article class="movement-summary-card">
           <span>Total movimientos</span>
           <strong>{{ fullMovements.length }}</strong>
@@ -581,7 +424,6 @@
       </section>
 
       <section class="panel-card movements-panel">
-
         <div class="panel-head movement-head">
           <div>
             <h2>Movimientos financieros</h2>
@@ -589,36 +431,18 @@
           </div>
 
           <div class="movement-actions">
-            <button
-              type="button"
-              class="small-outline-btn"
-              (click)="openMovementForm('income')"
-            >
-              + Ingreso
-            </button>
-
-            <button
-              type="button"
-              class="primary-btn"
-              (click)="openMovementForm('expense')"
-            >
-              + Gasto
-            </button>
+            <button type="button" class="small-outline-btn" (click)="openMovementForm('income')">+ Ingreso</button>
+            <button type="button" class="small-outline-btn" (click)="openMovementForm('transfer')">+ Transferencia</button>
+            <button type="button" class="small-outline-btn" (click)="openMovementForm('adjustment')">+ Ajuste</button>
+            <button type="button" class="primary-btn" (click)="openMovementForm('expense')">+ Gasto</button>
+            <button type="button" class="small-outline-btn" (click)="openInventoryPurchaseForm()">+ Compra inventario</button>
           </div>
         </div>
 
         <div class="movement-filters">
-          <input
-            type="text"
-            placeholder="Buscar por descripción..."
-            [(ngModel)]="movementFilters.search"
-            (keyup.enter)="applyMovementFilters()"
-          />
+          <input type="text" placeholder="Buscar por descripción..." [(ngModel)]="movementFilters.search" (keyup.enter)="applyMovementFilters()" />
 
-          <select
-            [(ngModel)]="movementFilters.movement_type"
-            (change)="applyMovementFilters()"
-          >
+          <select [(ngModel)]="movementFilters.movement_type" (change)="applyMovementFilters()">
             <option [ngValue]="''">Todos los tipos</option>
             <option value="income">Ingresos</option>
             <option value="expense">Egresos</option>
@@ -626,10 +450,7 @@
             <option value="adjustment">Ajustes</option>
           </select>
 
-          <select
-            [(ngModel)]="movementFilters.status"
-            (change)="applyMovementFilters()"
-          >
+          <select [(ngModel)]="movementFilters.status" (change)="applyMovementFilters()">
             <option [ngValue]="''">Todos los estados</option>
             <option value="completed">Completado</option>
             <option value="pending">Pendiente</option>
@@ -637,57 +458,38 @@
             <option value="failed">Fallido</option>
           </select>
 
-          <select
-            [(ngModel)]="movementFilters.account"
-            (change)="applyMovementFilters()"
-          >
+          <select [(ngModel)]="movementFilters.origin" (change)="applyMovementFilters()">
+            <option [ngValue]="''">Todos los orígenes</option>
+            <option value="manual">Manual</option>
+            <option value="order_payment">Cobro pedido</option>
+            <option value="cost">Costo</option>
+            <option value="employee_cost">Empleado</option>
+            <option value="inventory_purchase">Compra inventario</option>
+            <option value="reserve_fund">Reserva</option>
+            <option value="profit_distribution">Distribución</option>
+          </select>
+
+          <select [(ngModel)]="movementFilters.account" (change)="applyMovementFilters()">
             <option [ngValue]="''">Todas las cuentas</option>
-            <option
-              *ngFor="let account of activeAccounts; trackBy: trackAccount"
-              [ngValue]="account.id"
-            >
+            <option *ngFor="let account of activeAccounts; trackBy: trackAccount" [ngValue]="account.id">
               {{ account.name }}
             </option>
           </select>
 
-          <select
-            [(ngModel)]="movementFilters.category"
-            (change)="applyMovementFilters()"
-          >
+          <select [(ngModel)]="movementFilters.category" (change)="applyMovementFilters()">
             <option [ngValue]="''">Todas las categorías</option>
-            <option
-              *ngFor="let category of activeFinancialCategories; trackBy: trackFinancialCategory"
-              [ngValue]="category.id"
-            >
+            <option *ngFor="let category of activeFinancialCategories; trackBy: trackFinancialCategory" [ngValue]="category.id">
               {{ category.name }}
             </option>
           </select>
 
-          <button
-            type="button"
-            class="secondary-btn"
-            (click)="clearMovementFilters()"
-          >
-            Limpiar
-          </button>
+          <button type="button" class="secondary-btn" (click)="clearMovementFilters()">Limpiar</button>
         </div>
 
-        <div
-          *ngIf="movementError"
-          class="error-card compact"
-        >
-          {{ movementError }}
-        </div>
-
-        <div
-          *ngIf="loadingMovements"
-          class="state-card compact"
-        >
-          Cargando movimientos...
-        </div>
+        <div *ngIf="movementError" class="error-card compact">{{ movementError }}</div>
+        <div *ngIf="loadingMovements" class="state-card compact">Cargando movimientos...</div>
 
         <div class="movements-table-wrapper">
-
           <table class="movements-table">
             <thead>
               <tr>
@@ -698,134 +500,225 @@
                 <th>Cuenta</th>
                 <th>Categoría</th>
                 <th>Método</th>
+                <th>Origen</th>
+                <th>Conciliado</th>
                 <th class="text-right">Importe</th>
                 <th class="text-right">Acciones</th>
               </tr>
             </thead>
-
             <tbody>
-              <tr
-                *ngFor="let movement of fullMovements; trackBy: trackMovement"
-              >
+              <tr *ngFor="let movement of fullMovements; trackBy: trackMovement" (click)="openMovementDetail(movement)">
                 <td>{{ formatDate(movement.transaction_date) }}</td>
-
-                <td>
-                  <span
-                    class="movement-badge"
-                    [ngClass]="getMovementClass(movement)"
-                  >
-                    {{ getMovementLabel(movement) }}
-                  </span>
-                </td>
-
-                <td>
-                  <span
-                    class="status-badge"
-                    [ngClass]="getMovementStatusClass(movement.status)"
-                  >
-                    {{ getMovementStatusLabel(movement.status) }}
-                  </span>
-                </td>
-
+                <td><span class="movement-badge" [ngClass]="getMovementClass(movement)">{{ getMovementLabel(movement) }}</span></td>
+                <td><span class="status-badge" [ngClass]="getMovementStatusClass(movement.status)">{{ getMovementStatusLabel(movement.status) }}</span></td>
                 <td>
                   <strong>{{ movement.description }}</strong>
-                  <small *ngIf="movement.reference_number">
-                    Ref: {{ movement.reference_number }}
-                  </small>
+                  <small *ngIf="movement.reference_number">Ref: {{ movement.reference_number }}</small>
                 </td>
-
                 <td>{{ movement.account_name || '-' }}</td>
-
                 <td>{{ movement.category_name || '-' }}</td>
-
                 <td>{{ movement.payment_method_name || '-' }}</td>
-
-                <td
-                  class="text-right amount-cell"
-                  [class.positive]="movement.movement_type === 'income'"
-                  [class.negative]="movement.movement_type === 'expense'"
-                >
-                  {{ formatMoney(movement.signed_amount || movement.amount) }}
+                <td>{{ getOriginLabel(movement.origin) }}</td>
+                <td>
+                  <span class="status-badge" [class.status-completed]="movement.is_reconciled" [class.status-pending]="!movement.is_reconciled">
+                    {{ movement.is_reconciled ? 'Sí' : 'No' }}
+                  </span>
                 </td>
-
-                <td class="text-right">
+                <td class="text-right amount-cell" [class.positive]="movement.movement_type === 'income'" [class.negative]="movement.movement_type === 'expense'">
+                  {{ getSignedAmountDisplay(movement) }}
+                </td>
+                <td class="text-right" (click)="$event.stopPropagation()">
                   <div class="row-actions">
-                    <button
-                      type="button"
-                      class="icon-btn success"
-                      title="Completar"
-                      [disabled]="movement.status === 'completed' || movement.status === 'cancelled'"
-                      (click)="completeMovement(movement)"
-                    >
-                      ✓
-                    </button>
-
-                    <button
-                      type="button"
-                      class="icon-btn danger"
-                      title="Cancelar"
-                      [disabled]="movement.status === 'cancelled'"
-                      (click)="cancelMovement(movement)"
-                    >
-                      ×
-                    </button>
+                    <button type="button" class="icon-btn success" title="Completar" [disabled]="movement.status === 'completed' || movement.status === 'cancelled'" (click)="completeMovement(movement)">✓</button>
+                    <button type="button" class="icon-btn info" title="Conciliar / desconciliar" [disabled]="movement.status !== 'completed'" (click)="toggleMovementReconciliation(movement, $event)">≡</button>
+                    <button type="button" class="icon-btn danger" title="Cancelar" [disabled]="movement.status === 'cancelled'" (click)="cancelMovement(movement)">×</button>
                   </div>
                 </td>
               </tr>
 
               <tr *ngIf="fullMovements.length === 0 && !loadingMovements">
-                <td colspan="9" class="empty-table">
-                  No hay movimientos para este período.
-                </td>
+                <td colspan="11" class="empty-table">No hay movimientos para este período.</td>
               </tr>
             </tbody>
           </table>
-
         </div>
-
       </section>
-
     </ng-container>
 
     <!-- ========================= -->
-    <!-- COBROS -->
+    <!-- COBRANZAS -->
     <!-- ========================= -->
 
     <ng-container *ngIf="isTabActive('collections')">
-
       <section class="panel-card">
         <div class="panel-head">
           <div>
-            <h2>Cobros pendientes</h2>
+            <h2>Cobranzas</h2>
             <p>Pedidos con saldo pendiente de cobro.</p>
           </div>
         </div>
 
-        <div class="simple-list">
-          <div
-            *ngFor="let collection of collections; trackBy: trackCollection"
-            class="simple-list-item"
-          >
-            <div>
-              <strong>{{ collection.order_number }}</strong>
-              <span>{{ collection.client_name }}</span>
-            </div>
+        <div class="simple-table-wrapper">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Pedido</th>
+                <th>Cliente</th>
+                <th>Vencimiento</th>
+                <th>Estado</th>
+                <th class="text-right">Total</th>
+                <th class="text-right">Cobrado</th>
+                <th class="text-right">Pendiente</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let collection of collections; trackBy: trackCollection">
+                <td><strong>{{ collection.order_display || collection.order_number || ('Pedido #' + collection.order_id) }}</strong></td>
+                <td>{{ collection.client_name }}</td>
+                <td>{{ formatDate(collection.due_date) }}</td>
+                <td><span class="status-badge" [class.status-cancelled]="collection.days_overdue > 0" [class.status-pending]="collection.days_overdue <= 0">{{ getCollectionStatusText(collection) }}</span></td>
+                <td class="text-right">{{ formatMoney(collection.total_amount || collection.final_price) }}</td>
+                <td class="text-right positive">{{ formatMoney(collection.paid_amount) }}</td>
+                <td class="text-right negative">{{ formatMoney(collection.pending_amount) }}</td>
+              </tr>
 
-            <div>
-              <span>{{ getCollectionStatusText(collection) }}</span>
-              <strong>{{ formatMoney(collection.pending_amount) }}</strong>
-            </div>
-          </div>
-
-          <div
-            *ngIf="collections.length === 0"
-            class="empty-box"
-          >
-            No hay cobros pendientes.
-          </div>
+              <tr *ngIf="collections.length === 0">
+                <td colspan="7" class="empty-table">No hay cobros pendientes.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
+    </ng-container>
 
+    <!-- ========================= -->
+    <!-- CUENTAS -->
+    <!-- ========================= -->
+
+    <ng-container *ngIf="isTabActive('accounts')">
+      <section class="entity-header-grid">
+        <article class="movement-summary-card">
+          <span>Caja para cashflow</span>
+          <strong>{{ formatMoney(accountsCashflowTotal) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Saldo total activo</span>
+          <strong>{{ formatMoney(accountsTotalBalance) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Cuentas activas</span>
+          <strong>{{ activeAccounts.length }}</strong>
+        </article>
+        <article class="movement-summary-card action-card">
+          <button type="button" class="primary-btn" (click)="openAccountDrawer()">+ Nueva cuenta</button>
+        </article>
+      </section>
+
+      <section class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Cuentas financieras</h2>
+            <p>Cajas, bancos, billeteras y cuentas de reserva.</p>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          <article *ngFor="let account of accounts; trackBy: trackAccount" class="entity-card" (click)="openAccountDrawer(account)">
+            <div class="entity-card-head">
+              <div>
+                <h3>{{ account.name }}</h3>
+                <span>{{ getAccountTypeLabel(account.account_type) }}</span>
+              </div>
+              <b [class.inactive]="!account.active">{{ account.active ? 'Activa' : 'Inactiva' }}</b>
+            </div>
+            <strong class="entity-money">{{ formatMoney(account.current_balance) }}</strong>
+            <div class="entity-meta">
+              <span>{{ account.currency }}</span>
+              <span *ngIf="account.include_in_cashflow">Cashflow</span>
+              <span *ngIf="account.is_default">Default</span>
+            </div>
+            <button type="button" class="link-button" (click)="$event.stopPropagation(); recalculateAccount(account)">Recalcular saldo</button>
+          </article>
+        </div>
+      </section>
+    </ng-container>
+
+    <!-- ========================= -->
+    <!-- CATEGORÍAS -->
+    <!-- ========================= -->
+
+    <ng-container *ngIf="isTabActive('categories')">
+      <section class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Categorías financieras</h2>
+            <p>Organizá ingresos, egresos, transferencias y ajustes.</p>
+          </div>
+          <button type="button" class="primary-btn" (click)="openCategoryDrawer()">+ Nueva categoría</button>
+        </div>
+
+        <div class="simple-table-wrapper">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Tipo</th>
+                <th>Categoría padre</th>
+                <th>Descripción</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let category of financialCategories; trackBy: trackFinancialCategory" (click)="openCategoryDrawer(category)">
+                <td><strong>{{ category.name }}</strong></td>
+                <td><span class="movement-badge" [class.movement-income]="category.category_type === 'income'" [class.movement-expense]="category.category_type === 'expense'" [class.movement-transfer]="category.category_type === 'transfer'" [class.movement-adjustment]="category.category_type === 'adjustment'">{{ getCategoryTypeLabel(category.category_type) }}</span></td>
+                <td>{{ category.parent_name || '-' }}</td>
+                <td>{{ category.description || '-' }}</td>
+                <td><span class="status-badge" [class.status-completed]="category.active" [class.status-cancelled]="!category.active">{{ category.active ? 'Activa' : 'Inactiva' }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </ng-container>
+
+    <!-- ========================= -->
+    <!-- MÉTODOS DE PAGO -->
+    <!-- ========================= -->
+
+    <ng-container *ngIf="isTabActive('paymentMethods')">
+      <section class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Métodos de pago</h2>
+            <p>Configurá comisiones para que la rentabilidad sea más real.</p>
+          </div>
+          <button type="button" class="primary-btn" (click)="openPaymentMethodDrawer()">+ Nuevo método</button>
+        </div>
+
+        <div class="cards-grid payment-method-grid">
+          <article *ngFor="let method of paymentMethods; trackBy: trackPaymentMethod" class="entity-card" (click)="openPaymentMethodDrawer(method)">
+            <div class="entity-card-head">
+              <div>
+                <h3>{{ method.name }}</h3>
+                <span>{{ getPaymentMethodTypeLabel(method.method_type) }}</span>
+              </div>
+              <b [class.inactive]="!method.active">{{ method.active ? 'Activo' : 'Inactivo' }}</b>
+            </div>
+            <div class="fee-grid">
+              <div>
+                <span>Comisión %</span>
+                <strong>{{ method.fee_percent }}%</strong>
+              </div>
+              <div>
+                <span>Fija</span>
+                <strong>{{ formatMoney(method.fixed_fee) }}</strong>
+              </div>
+            </div>
+            <p>{{ method.notes || 'Sin notas.' }}</p>
+          </article>
+        </div>
+      </section>
     </ng-container>
 
     <!-- ========================= -->
@@ -833,48 +726,30 @@
     <!-- ========================= -->
 
     <ng-container *ngIf="isTabActive('costs')">
-
       <section class="panel-card">
         <div class="panel-head">
           <div>
             <h2>Costos pendientes</h2>
             <p>Pagos y obligaciones cargadas sin completar.</p>
           </div>
-
-          <button
-            type="button"
-            class="primary-btn"
-            (click)="openMovementForm('expense')"
-          >
-            + Registrar gasto
-          </button>
+          <button type="button" class="primary-btn" (click)="openMovementForm('expense')">+ Registrar gasto</button>
         </div>
 
         <div class="simple-list">
-          <div
-            *ngFor="let cost of pendingCosts; trackBy: trackCost"
-            class="simple-list-item"
-          >
+          <div *ngFor="let cost of pendingCosts; trackBy: trackCost" class="simple-list-item">
             <div>
               <strong>{{ cost.name }}</strong>
               <span>{{ cost.supplier || cost.category_name || 'Costo registrado' }}</span>
             </div>
-
             <div>
               <span>{{ getCostDueLabel(cost) }}</span>
               <strong>{{ formatMoney(getCostAmount(cost)) }}</strong>
             </div>
           </div>
 
-          <div
-            *ngIf="pendingCosts.length === 0"
-            class="empty-box"
-          >
-            No hay costos pendientes.
-          </div>
+          <div *ngIf="pendingCosts.length === 0" class="empty-box">No hay costos pendientes.</div>
         </div>
       </section>
-
     </ng-container>
 
     <!-- ========================= -->
@@ -882,58 +757,163 @@
     <!-- ========================= -->
 
     <ng-container *ngIf="isTabActive('profitability')">
+      <section class="movement-summary-grid">
+        <article class="movement-summary-card">
+          <span>Punto de equilibrio</span>
+          <strong>{{ formatMoney(breakEven?.required_revenue) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Falta vender</span>
+          <strong class="negative">{{ formatMoney(breakEven?.remaining_revenue) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Margen promedio</span>
+          <strong class="violet-text">{{ breakEven?.average_margin_percent || 0 }}%</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Avance equilibrio</span>
+          <strong>{{ breakEven?.progress_percent || 0 }}%</strong>
+        </article>
+      </section>
 
       <section class="bottom-grid">
         <article class="panel-card">
           <div class="panel-head">
-            <h2>Rentabilidad general</h2>
+            <div>
+              <h2>Rentabilidad por pedido</h2>
+              <p>Pedidos ordenados según margen y ganancia.</p>
+            </div>
           </div>
 
-          <div class="profitability-grid">
-            <div class="profit-box">
-              <span>Facturado</span>
-              <strong>{{ formatMoney(summaryData.billed) }}</strong>
-              <small>Total vendido en el período</small>
+          <div class="simple-list compact-profit-list">
+            <div *ngFor="let item of profitabilityOrders.slice(0, 8); trackBy: trackProfitabilityOrder" class="simple-list-item">
+              <div>
+                <strong>{{ item.order_display }}</strong>
+                <span>{{ item.client_name || 'Sin cliente' }}</span>
+              </div>
+              <div>
+                <span>Margen {{ item.margin_percent }}%</span>
+                <strong [class.positive]="isNonNegative(item.profit)" [class.negative]="!isNonNegative(item.profit)">{{ formatMoney(item.profit) }}</strong>
+              </div>
             </div>
 
-            <div class="profit-box">
-              <span>Resultado real</span>
-              <strong
-                [class.positive]="resultIsPositive"
-                [class.negative]="!resultIsPositive"
-              >
-                {{ formatMoney(summaryData.real_result) }}
-              </strong>
-              <small>Cobrado menos costos pagados</small>
-            </div>
-
-            <div class="profit-box">
-              <span>Margen</span>
-              <strong class="violet-text">{{ profitabilityPercent }}%</strong>
-              <small>Resultado sobre facturación</small>
-            </div>
+            <div *ngIf="profitabilityOrders.length === 0" class="empty-box">Sin datos de rentabilidad por pedido.</div>
           </div>
         </article>
 
         <article class="panel-card">
           <div class="panel-head">
-            <h2>Lectura rápida</h2>
+            <div>
+              <h2>Rentabilidad por cliente</h2>
+              <p>Clientes con mayor contribución.</p>
+            </div>
           </div>
 
-          <div class="read-box">
-            <p>
-              La rentabilidad actual depende principalmente de cuánto de lo facturado ya fue cobrado
-              y de los costos efectivamente pagados en el período.
-            </p>
+          <div class="simple-list compact-profit-list">
+            <div *ngFor="let item of profitabilityClients.slice(0, 8); trackBy: trackProfitabilityClient" class="simple-list-item">
+              <div>
+                <strong>{{ item.client_name }}</strong>
+                <span>{{ item.orders_count }} pedidos · {{ item.average_margin_percent }}% margen</span>
+              </div>
+              <div>
+                <span>Ganancia</span>
+                <strong [class.positive]="isNonNegative(item.total_profit)" [class.negative]="!isNonNegative(item.total_profit)">{{ formatMoney(item.total_profit) }}</strong>
+              </div>
+            </div>
 
-            <p>
-              Para una lectura más precisa, el próximo paso es conectar rentabilidad por pedido,
-              producto, cliente y tipo de trabajo.
-            </p>
+            <div *ngIf="profitabilityClients.length === 0" class="empty-box">Sin datos de rentabilidad por cliente.</div>
           </div>
         </article>
       </section>
+    </ng-container>
 
+    <!-- ========================= -->
+    <!-- RESERVAS -->
+    <!-- ========================= -->
+
+    <ng-container *ngIf="isTabActive('reserves')">
+      <section class="movement-summary-grid">
+        <article class="movement-summary-card">
+          <span>Fondos activos</span>
+          <strong>{{ activeReserveFunds.length }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Reservado actual</span>
+          <strong class="violet-text">{{ formatMoney(reserveFundsTotal) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Objetivo total</span>
+          <strong>{{ formatMoney(reserveFundsTargetTotal) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Avance</span>
+          <strong>{{ reserveFundsProgress }}%</strong>
+        </article>
+      </section>
+
+      <section class="bottom-grid reserves-layout">
+        <article class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h2>Fondos de reserva</h2>
+              <p>Emergencia, compra de impresoras, impuestos, stock o reinversión.</p>
+            </div>
+            <button type="button" class="primary-btn" (click)="openReserveFundDrawer()">+ Nuevo fondo</button>
+          </div>
+
+          <div class="cards-grid reserve-grid">
+            <article *ngFor="let fund of reserveFunds; trackBy: trackReserveFund" class="entity-card reserve-card" (click)="openReserveFundDrawer(fund)">
+              <div class="entity-card-head">
+                <div>
+                  <h3>{{ fund.name }}</h3>
+                  <span>{{ fund.account_name || 'Sin cuenta asociada' }}</span>
+                </div>
+                <b [class.inactive]="!fund.active">{{ fund.active ? 'Activo' : 'Inactivo' }}</b>
+              </div>
+
+              <div class="reserve-amount-row">
+                <strong>{{ formatMoney(fund.current_amount) }}</strong>
+                <span>de {{ formatMoney(fund.target_amount) }}</span>
+              </div>
+
+              <div class="progress-track">
+                <div class="progress-fill violet" [style.width.%]="fund.progress_percent || 0"></div>
+              </div>
+
+              <p>{{ fund.purpose || 'Sin propósito definido.' }}</p>
+
+              <button type="button" class="small-outline-btn" (click)="$event.stopPropagation(); openReserveTransactionDrawer(fund)">+ Movimiento</button>
+            </article>
+
+            <div *ngIf="reserveFunds.length === 0" class="empty-box">No hay fondos de reserva cargados.</div>
+          </div>
+        </article>
+
+        <article class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h2>Movimientos de reserva</h2>
+              <p>Aportes, retiros y ajustes.</p>
+            </div>
+            <button type="button" class="small-outline-btn" (click)="openReserveTransactionDrawer()">+ Movimiento</button>
+          </div>
+
+          <div class="simple-list">
+            <div *ngFor="let tx of reserveTransactions.slice(0, 10); trackBy: trackReserveTransaction" class="simple-list-item clickable" (click)="openReserveTransactionDrawer(getReserveFundById(tx.reserve_fund) || undefined, tx)">
+              <div>
+                <strong>{{ tx.reserve_fund_name || 'Fondo #' + tx.reserve_fund }}</strong>
+                <span>{{ getReserveTransactionTypeLabel(tx.transaction_type) }} · {{ formatDate(tx.date) }}</span>
+              </div>
+              <div>
+                <span>{{ tx.notes || 'Sin notas' }}</span>
+                <strong [class.positive]="tx.transaction_type !== 'withdrawal'" [class.negative]="tx.transaction_type === 'withdrawal'">{{ formatMoney(tx.amount) }}</strong>
+              </div>
+            </div>
+
+            <div *ngIf="reserveTransactions.length === 0" class="empty-box">No hay movimientos de reserva.</div>
+          </div>
+        </article>
+      </section>
     </ng-container>
 
     <!-- ========================= -->
@@ -941,112 +921,303 @@
     <!-- ========================= -->
 
     <ng-container *ngIf="isTabActive('goals')">
+      <section class="movement-summary-grid">
+        <article class="movement-summary-card">
+          <span>Objetivos activos</span>
+          <strong>{{ activeGoals.length }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Avance promedio</span>
+          <strong class="violet-text">{{ goalsAverageProgress }}%</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Facturado</span>
+          <strong>{{ formatMoney(summaryData.billed) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Cobrado</span>
+          <strong class="positive">{{ formatMoney(summaryData.collected) }}</strong>
+        </article>
+      </section>
 
       <section class="panel-card">
         <div class="panel-head">
           <div>
             <h2>Objetivos financieros</h2>
-            <p>Seguimiento básico con los datos actuales.</p>
+            <p>Ventas, ganancia, ahorro, cobranza, caja o punto de equilibrio.</p>
           </div>
+          <button type="button" class="primary-btn" (click)="openGoalDrawer()">+ Nuevo objetivo</button>
         </div>
 
-        <div class="goals-grid">
-          <div class="goal-box">
-            <span>Facturación del mes</span>
-            <strong>{{ formatMoney(summaryData.billed) }}</strong>
-            <small>Base actual del objetivo</small>
+        <div class="cards-grid goal-list-grid">
+          <article *ngFor="let goal of financialGoals; trackBy: trackGoal" class="entity-card goal-card" (click)="openGoalDrawer(goal)">
+            <div class="entity-card-head">
+              <div>
+                <h3>{{ goal.name }}</h3>
+                <span>{{ getGoalTypeLabel(goal.goal_type) }} · {{ formatDate(goal.period_start) }} - {{ formatDate(goal.period_end) }}</span>
+              </div>
+              <b [class.inactive]="goal.status !== 'active'">{{ getGoalStatusLabel(goal.status) }}</b>
+            </div>
+
+            <div class="goal-progress-row">
+              <strong>{{ goal.progress_percent || 0 }}%</strong>
+              <span>{{ goal.days_left || 0 }} días restantes</span>
+            </div>
 
             <div class="progress-track">
-              <div
-                class="progress-fill violet"
-                [style.width.%]="collectionProgress"
-              ></div>
+              <div class="progress-fill green" [style.width.%]="goal.progress_percent || 0"></div>
             </div>
-          </div>
 
-          <div class="goal-box">
-            <span>Cobranza</span>
-            <strong>{{ formatMoney(summaryData.collected) }}</strong>
-            <small>{{ collectionProgress }}% de lo facturado</small>
-
-            <div class="progress-track">
-              <div
-                class="progress-fill green"
-                [style.width.%]="collectionProgress"
-              ></div>
+            <div class="fee-grid">
+              <div>
+                <span>Monto</span>
+                <strong>{{ formatMoney(goal.current_amount) }} / {{ formatMoney(goal.target_amount) }}</strong>
+              </div>
+              <div>
+                <span>Cantidad</span>
+                <strong>{{ goal.current_quantity }} / {{ goal.target_quantity }}</strong>
+              </div>
             </div>
-          </div>
 
-          <div class="goal-box">
-            <span>Caja proyectada</span>
-            <strong>{{ formatMoney(summaryData.projected_cash) }}</strong>
-            <small>Luego de cobros y costos pendientes</small>
+            <p>{{ goal.notes || 'Sin notas.' }}</p>
+          </article>
 
-            <div class="progress-track">
-              <div
-                class="progress-fill violet"
-                [style.width.%]="projectedCashIsPositive ? 75 : 25"
-              ></div>
-            </div>
-          </div>
+          <div *ngIf="financialGoals.length === 0" class="empty-box">No hay objetivos cargados.</div>
         </div>
       </section>
+    </ng-container>
 
+    <!-- ========================= -->
+    <!-- DISTRIBUCIONES -->
+    <!-- ========================= -->
+
+    <ng-container *ngIf="isTabActive('distributions')">
+      <section class="movement-summary-grid">
+        <article class="movement-summary-card">
+          <span>Distribuciones</span>
+          <strong>{{ profitDistributions.length }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Pendientes</span>
+          <strong class="negative">{{ pendingDistributions.length }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Monto pendiente</span>
+          <strong>{{ formatMoney(distributionsPendingTotal) }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Resultado real</span>
+          <strong [class.positive]="resultIsPositive" [class.negative]="!resultIsPositive">{{ formatMoney(summaryData.real_result) }}</strong>
+        </article>
+      </section>
+
+      <section class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Distribución de ganancias</h2>
+            <p>Retiros, socios, empleados, empresa, reservas o reinversión.</p>
+          </div>
+          <button type="button" class="primary-btn" (click)="openProfitDistributionDrawer()">+ Nueva distribución</button>
+        </div>
+
+        <div class="simple-table-wrapper">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Destinatario</th>
+                <th>Tipo</th>
+                <th>Período</th>
+                <th>Vence</th>
+                <th>Estado</th>
+                <th class="text-right">Monto</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let distribution of profitDistributions; trackBy: trackDistribution" (click)="openProfitDistributionDrawer(distribution)">
+                <td><strong>{{ distribution.recipient_name }}</strong><small>{{ distribution.reserve_fund_name || distribution.order_display || distribution.notes || '-' }}</small></td>
+                <td>{{ getRecipientTypeLabel(distribution.recipient_type) }}</td>
+                <td>{{ formatDate(distribution.period_start) }} - {{ formatDate(distribution.period_end) }}</td>
+                <td>{{ formatDate(distribution.due_date) }}</td>
+                <td><span class="status-badge" [class.status-pending]="distribution.payment_status === 'pending'" [class.status-completed]="distribution.payment_status === 'paid'" [class.status-cancelled]="distribution.payment_status === 'cancelled'">{{ getDistributionStatusLabel(distribution.payment_status) }}</span></td>
+                <td class="text-right"><strong>{{ formatMoney(distribution.amount) }}</strong></td>
+              </tr>
+              <tr *ngIf="profitDistributions.length === 0"><td colspan="6" class="empty-table">No hay distribuciones cargadas.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </ng-container>
+
+    <!-- ========================= -->
+    <!-- COMPROBANTES -->
+    <!-- ========================= -->
+
+    <ng-container *ngIf="isTabActive('attachments')">
+      <section class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Comprobantes financieros</h2>
+            <p>Facturas, tickets, transferencias, recibos y archivos asociados.</p>
+          </div>
+          <button type="button" class="primary-btn" (click)="openAttachmentDrawer()">+ Subir comprobante</button>
+        </div>
+
+        <div class="attachment-grid">
+          <article *ngFor="let attachment of attachments; trackBy: trackAttachment" class="attachment-card">
+            <div>
+              <span class="file-icon">▣</span>
+              <h3>{{ attachment.original_filename || 'Comprobante #' + attachment.id }}</h3>
+              <p>{{ getAttachmentLinkedLabel(attachment) }}</p>
+              <small>{{ attachment.description || 'Sin descripción' }}</small>
+            </div>
+            <footer>
+              <span>{{ formatDate(attachment.uploaded_at) }}</span>
+              <a [href]="getAttachmentUrl(attachment)" target="_blank" rel="noopener">Abrir</a>
+              <button type="button" class="danger-link" (click)="deleteAttachment(attachment)">Eliminar</button>
+            </footer>
+          </article>
+
+          <div *ngIf="attachments.length === 0" class="empty-box">No hay comprobantes cargados.</div>
+        </div>
+      </section>
+    </ng-container>
+
+
+
+    <!-- ========================= -->
+    <!-- PERÍODOS -->
+    <!-- ========================= -->
+
+    <ng-container *ngIf="isTabActive('periods')">
+      <section class="movement-summary-grid">
+        <article class="movement-summary-card">
+          <span>Períodos abiertos</span>
+          <strong>{{ openPeriods.length }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Períodos cerrados</span>
+          <strong>{{ closedPeriods.length }}</strong>
+        </article>
+        <article class="movement-summary-card">
+          <span>Mes actual</span>
+          <strong>{{ selectedMonth }}</strong>
+        </article>
+        <article class="movement-summary-card action-card">
+          <button type="button" class="primary-btn" (click)="openPeriodDrawer()">+ Nuevo período</button>
+        </article>
+      </section>
+
+      <section class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Cierre de períodos</h2>
+            <p>Controlá meses cerrados, compará períodos y evitá editar datos sin querer.</p>
+          </div>
+        </div>
+
+        <div class="simple-table-wrapper">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Período</th>
+                <th>Tipo</th>
+                <th>Desde</th>
+                <th>Hasta</th>
+                <th>Estado</th>
+                <th>Notas</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let periodItem of periods" (click)="openPeriodDrawer(periodItem)">
+                <td><strong>{{ periodItem.name }}</strong></td>
+                <td>{{ getPeriodTypeLabel(periodItem.period_type) }}</td>
+                <td>{{ formatDate(periodItem.start_date) }}</td>
+                <td>{{ formatDate(periodItem.end_date) }}</td>
+                <td>
+                  <span class="status-badge" [class.status-completed]="periodItem.status === 'open'" [class.status-cancelled]="periodItem.status === 'closed'">
+                    {{ getPeriodStatusLabel(periodItem.status) }}
+                  </span>
+                </td>
+                <td>{{ periodItem.notes || '-' }}</td>
+                <td class="text-right" (click)="$event.stopPropagation()">
+                  <button type="button" class="small-outline-btn" [disabled]="periodItem.status === 'closed'" (click)="closeFinancialPeriod(periodItem, $event)">Cerrar</button>
+                </td>
+              </tr>
+              <tr *ngIf="periods.length === 0">
+                <td colspan="7" class="empty-table">No hay períodos financieros cargados.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </ng-container>
 
     <footer class="finance-footer">
       <span>ⓘ Los datos se actualizan desde movimientos financieros reales.</span>
-      <span>Última actualización: {{ formatDate(period?.end_date) }}</span>
+      <span>Período: {{ formatDate(period?.start_date) }} - {{ formatDate(period?.end_date) }}</span>
     </footer>
 
   </ng-container>
 
   <!-- ========================= -->
-  <!-- FORM MOVIMIENTO -->
+  <!-- DRAWER -->
   <!-- ========================= -->
 
-  <div
-    *ngIf="showMovementForm"
-    class="modal-backdrop"
-  >
-    <section class="movement-modal">
-
-      <header class="modal-head">
+  <div *ngIf="activeDrawer !== 'none'" class="drawer-backdrop" (click)="closeDrawer()">
+    <aside class="finance-drawer" (click)="$event.stopPropagation()">
+      <header class="drawer-head">
         <div>
-          <h2>Nuevo movimiento</h2>
-          <p>Registrá un ingreso, gasto, transferencia o ajuste.</p>
+          <span class="eyebrow">Finanzas</span>
+          <h2>{{ drawerTitle }}</h2>
+          <p>{{ drawerSubtitle }}</p>
         </div>
-
-        <button
-          type="button"
-          class="close-btn"
-          (click)="closeMovementForm()"
-        >
-          ×
-        </button>
+        <button type="button" class="close-btn" (click)="closeDrawer()">×</button>
       </header>
 
-      <form
-        class="movement-form"
-        (ngSubmit)="saveMovement()"
-      >
+      <div *ngIf="drawerError" class="error-card compact">{{ drawerError }}</div>
 
-        <div
-          *ngIf="movementError"
-          class="error-card compact"
-        >
-          {{ movementError }}
-        </div>
+      <!-- Movimiento vista -->
+      <ng-container *ngIf="activeDrawer === 'movement' && drawerMode === 'view' && selectedMovement as movement">
+        <section class="drawer-section hero-section">
+          <div>
+            <span class="movement-badge" [ngClass]="getMovementClass(movement)">{{ getMovementLabel(movement) }}</span>
+            <h3>{{ movement.description }}</h3>
+            <p>{{ movement.notes || 'Sin notas adicionales.' }}</p>
+          </div>
+          <strong [class.positive]="movement.movement_type === 'income'" [class.negative]="movement.movement_type === 'expense'">
+            {{ getSignedAmountDisplay(movement) }}
+          </strong>
+        </section>
 
-        <div class="form-grid">
+        <section class="drawer-section data-grid">
+          <div><span>Estado</span><strong>{{ getMovementStatusLabel(movement.status) }}</strong></div>
+          <div><span>Fecha</span><strong>{{ formatDate(movement.transaction_date) }}</strong></div>
+          <div><span>Cuenta</span><strong>{{ movement.account_name || '-' }}</strong></div>
+          <div><span>Destino</span><strong>{{ movement.destination_account_name || '-' }}</strong></div>
+          <div><span>Categoría</span><strong>{{ movement.category_name || '-' }}</strong></div>
+          <div><span>Método</span><strong>{{ movement.payment_method_name || '-' }}</strong></div>
+          <div><span>Comisión</span><strong>{{ formatMoney(movement.fee_amount) }}</strong></div>
+          <div><span>Neto</span><strong>{{ formatMoney(movement.net_amount) }}</strong></div>
+          <div><span>Ref.</span><strong>{{ movement.reference_number || '-' }}</strong></div>
+          <div><span>Comprobante</span><strong>{{ movement.receipt_number || '-' }}</strong></div>
+          <div><span>Cliente</span><strong>{{ movement.client_display || '-' }}</strong></div>
+          <div><span>Pedido</span><strong>{{ movement.order_display || '-' }}</strong></div>
+        </section>
 
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="editSelectedMovement()">Editar</button>
+          <button type="button" class="small-outline-btn" [disabled]="movement.status === 'completed' || movement.status === 'cancelled'" (click)="completeMovement(movement)">Completar</button>
+          <button type="button" class="danger-btn" [disabled]="movement.status === 'cancelled'" (click)="cancelMovement(movement)">Cancelar</button>
+        </footer>
+      </ng-container>
+
+      <!-- Movimiento form -->
+      <form *ngIf="activeDrawer === 'movement' && drawerMode !== 'view'" class="drawer-form" (ngSubmit)="saveMovement()">
+        <section class="drawer-section form-grid">
           <label>
             <span>Tipo</span>
-            <select
-              name="movement_type"
-              [(ngModel)]="movementForm.movement_type"
-              (change)="onMovementTypeChange()"
-            >
+            <select name="movement_type" [(ngModel)]="movementForm.movement_type" (change)="onMovementTypeChange()">
               <option value="income">Ingreso</option>
               <option value="expense">Egreso</option>
               <option value="transfer">Transferencia</option>
@@ -1056,26 +1227,28 @@
 
           <label>
             <span>Estado</span>
-            <select
-              name="status"
-              [(ngModel)]="movementForm.status"
-            >
+            <select name="status" [(ngModel)]="movementForm.status">
               <option value="completed">Completado</option>
               <option value="pending">Pendiente</option>
             </select>
           </label>
 
           <label>
+            <span>Origen</span>
+            <select name="origin" [(ngModel)]="movementForm.origin">
+              <option value="manual">Manual</option>
+              <option value="inventory_purchase">Compra de inventario</option>
+              <option value="reserve_fund">Fondo de reserva</option>
+              <option value="profit_distribution">Distribución de ganancia</option>
+              <option value="other">Otro</option>
+            </select>
+          </label>
+
+          <label>
             <span>Cuenta</span>
-            <select
-              name="account"
-              [(ngModel)]="movementForm.account"
-            >
+            <select name="account" [(ngModel)]="movementForm.account">
               <option [ngValue]="null">Seleccionar cuenta</option>
-              <option
-                *ngFor="let account of activeAccounts; trackBy: trackAccount"
-                [ngValue]="account.id"
-              >
+              <option *ngFor="let account of activeAccounts; trackBy: trackAccount" [ngValue]="account.id">
                 {{ account.name }} — {{ formatMoney(account.current_balance) }}
               </option>
             </select>
@@ -1083,135 +1256,581 @@
 
           <label *ngIf="movementForm.movement_type === 'transfer'">
             <span>Cuenta destino</span>
-            <select
-              name="destination_account"
-              [(ngModel)]="movementForm.destination_account"
-            >
+            <select name="destination_account" [(ngModel)]="movementForm.destination_account">
               <option [ngValue]="null">Seleccionar destino</option>
-              <option
-                *ngFor="let account of activeAccounts; trackBy: trackAccount"
-                [ngValue]="account.id"
-              >
-                {{ account.name }}
-              </option>
+              <option *ngFor="let account of activeAccounts; trackBy: trackAccount" [ngValue]="account.id">{{ account.name }}</option>
             </select>
           </label>
 
-          <label *ngIf="movementForm.movement_type !== 'transfer'">
+          <label *ngIf="movementForm.movement_type === 'adjustment'">
+            <span>Dirección del ajuste</span>
+            <select name="adjustment_direction" [(ngModel)]="movementForm.adjustment_direction">
+              <option value="increase">Aumenta caja</option>
+              <option value="decrease">Disminuye caja</option>
+            </select>
+          </label>
+
+          <label *ngIf="movementForm.movement_type !== 'transfer' && movementForm.movement_type !== 'adjustment'">
             <span>Categoría</span>
-            <select
-              name="category"
-              [(ngModel)]="movementForm.category"
-            >
+            <select name="category" [(ngModel)]="movementForm.category">
               <option [ngValue]="null">Sin categoría</option>
-              <option
-                *ngFor="let category of availableCategoriesForForm; trackBy: trackFinancialCategory"
-                [ngValue]="category.id"
-              >
-                {{ category.name }}
-              </option>
+              <option *ngFor="let category of availableCategoriesForForm; trackBy: trackFinancialCategory" [ngValue]="category.id">{{ category.name }}</option>
             </select>
           </label>
 
-          <label *ngIf="movementForm.movement_type !== 'transfer'">
+          <label *ngIf="movementForm.movement_type !== 'transfer' && movementForm.movement_type !== 'adjustment'">
             <span>Método de pago</span>
-            <select
-              name="payment_method"
-              [(ngModel)]="movementForm.payment_method"
-            >
+            <select name="payment_method" [(ngModel)]="movementForm.payment_method">
               <option [ngValue]="null">Sin método</option>
-              <option
-                *ngFor="let method of activePaymentMethods; trackBy: trackPaymentMethod"
-                [ngValue]="method.id"
-              >
-                {{ method.name }}
-              </option>
+              <option *ngFor="let method of activePaymentMethods; trackBy: trackPaymentMethod" [ngValue]="method.id">{{ method.name }}</option>
+            </select>
+          </label>
+
+          <label *ngIf="movementForm.origin === 'inventory_purchase'" class="full-field">
+            <span>Ítem de inventario vinculado</span>
+            <select name="inventory_item" [(ngModel)]="movementForm.inventory_item">
+              <option [ngValue]="null">Sin ítem vinculado</option>
+              <option *ngFor="let item of inventoryItems" [ngValue]="item.id">{{ getInventoryItemLabel(item) }}</option>
             </select>
           </label>
 
           <label>
             <span>Monto</span>
-            <input
-              name="amount"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0"
-              [(ngModel)]="movementForm.amount"
-            />
+            <input name="amount" type="number" min="0" step="0.01" placeholder="0" [(ngModel)]="movementForm.amount" />
+          </label>
+
+          <label>
+            <span>Comisión</span>
+            <input name="fee_amount" type="number" min="0" step="0.01" placeholder="0" [(ngModel)]="movementForm.fee_amount" />
           </label>
 
           <label>
             <span>Fecha</span>
-            <input
-              name="transaction_date"
-              type="date"
-              [(ngModel)]="movementForm.transaction_date"
-            />
+            <input name="transaction_date" type="date" [(ngModel)]="movementForm.transaction_date" />
           </label>
 
           <label>
-            <span>Fecha de vencimiento</span>
-            <input
-              name="due_date"
-              type="date"
-              [(ngModel)]="movementForm.due_date"
-            />
+            <span>Vencimiento</span>
+            <input name="due_date" type="date" [(ngModel)]="movementForm.due_date" />
           </label>
 
           <label>
-            <span>Número de referencia</span>
-            <input
-              name="reference_number"
-              type="text"
-              placeholder="Transferencia, factura, ticket..."
-              [(ngModel)]="movementForm.reference_number"
-            />
+            <span>Referencia</span>
+            <input name="reference_number" type="text" placeholder="Transferencia, operación..." [(ngModel)]="movementForm.reference_number" />
           </label>
 
           <label>
-            <span>Número de comprobante</span>
-            <input
-              name="receipt_number"
-              type="text"
-              placeholder="Opcional"
-              [(ngModel)]="movementForm.receipt_number"
-            />
+            <span>Comprobante</span>
+            <input name="receipt_number" type="text" placeholder="Factura, recibo, ticket..." [(ngModel)]="movementForm.receipt_number" />
+          </label>
+
+          <label class="checkbox-field">
+            <input name="affects_balance" type="checkbox" [(ngModel)]="movementForm.affects_balance" />
+            <span>Afecta saldo de caja</span>
+          </label>
+
+          <label class="checkbox-field">
+            <input name="is_reconciled" type="checkbox" [(ngModel)]="movementForm.is_reconciled" />
+            <span>Ya está conciliado</span>
           </label>
 
           <label class="full-field">
             <span>Descripción</span>
-            <textarea
-              name="description"
-              rows="3"
-              placeholder="Ej: Compra de filamento PLA negro / cobro de pedido OT-000001"
-              [(ngModel)]="movementForm.description"
-            ></textarea>
+            <textarea name="description" rows="3" placeholder="Ej: Compra de filamento PLA negro / cobro de pedido OT-000001" [(ngModel)]="movementForm.description"></textarea>
           </label>
 
-        </div>
+          <label class="full-field">
+            <span>Notas internas</span>
+            <textarea name="notes" rows="3" placeholder="Observaciones, contexto o detalle administrativo" [(ngModel)]="movementForm.notes"></textarea>
+          </label>
+        </section>
 
-        <footer class="modal-actions">
-          <button
-            type="button"
-            class="secondary-btn"
-            (click)="closeMovementForm()"
-          >
-            Cancelar
-          </button>
-
-          <button
-            type="submit"
-            class="primary-btn"
-            [disabled]="savingMovement"
-          >
-            {{ savingMovement ? 'Guardando...' : 'Guardar movimiento' }}
-          </button>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">{{ savingDrawer ? 'Guardando...' : 'Guardar movimiento' }}</button>
         </footer>
-
       </form>
 
-    </section>
+      <!-- Cuenta form -->
+      <form *ngIf="activeDrawer === 'account'" class="drawer-form" (ngSubmit)="saveAccount()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Nombre</span>
+            <input name="account_name" type="text" [(ngModel)]="accountForm.name" placeholder="Caja efectivo, Banco, Mercado Pago..." />
+          </label>
+          <label>
+            <span>Tipo</span>
+            <select name="account_type" [(ngModel)]="accountForm.account_type">
+              <option value="cash">Efectivo</option>
+              <option value="bank">Banco</option>
+              <option value="wallet">Billetera virtual</option>
+              <option value="mercadopago">Mercado Pago</option>
+              <option value="savings">Ahorro / reserva</option>
+              <option value="credit">Crédito</option>
+              <option value="other">Otro</option>
+            </select>
+          </label>
+          <label>
+            <span>Moneda</span>
+            <input name="currency" type="text" [(ngModel)]="accountForm.currency" />
+          </label>
+          <label>
+            <span>Saldo inicial</span>
+            <input name="initial_balance" type="number" min="0" step="0.01" [(ngModel)]="accountForm.initial_balance" />
+          </label>
+          <label class="checkbox-field">
+            <input name="include_in_cashflow" type="checkbox" [(ngModel)]="accountForm.include_in_cashflow" />
+            <span>Incluir en cashflow</span>
+          </label>
+          <label class="checkbox-field">
+            <input name="is_default" type="checkbox" [(ngModel)]="accountForm.is_default" />
+            <span>Cuenta por defecto</span>
+          </label>
+          <label class="checkbox-field">
+            <input name="account_active" type="checkbox" [(ngModel)]="accountForm.active" />
+            <span>Activa</span>
+          </label>
+          <label class="full-field">
+            <span>Descripción</span>
+            <textarea name="account_description" rows="3" [(ngModel)]="accountForm.description"></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar cuenta</button>
+        </footer>
+      </form>
+
+      <!-- Categoría form -->
+      <form *ngIf="activeDrawer === 'category'" class="drawer-form" (ngSubmit)="saveCategory()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Nombre</span>
+            <input name="category_name" type="text" [(ngModel)]="categoryForm.name" placeholder="Compra de materiales, Sueldos..." />
+          </label>
+          <label>
+            <span>Tipo</span>
+            <select name="category_type" [(ngModel)]="categoryForm.category_type">
+              <option value="income">Ingreso</option>
+              <option value="expense">Egreso</option>
+              <option value="transfer">Transferencia</option>
+              <option value="adjustment">Ajuste</option>
+              <option value="mixed">Mixta</option>
+            </select>
+          </label>
+          <label>
+            <span>Categoría padre</span>
+            <select name="category_parent" [(ngModel)]="categoryForm.parent">
+              <option [ngValue]="null">Sin categoría padre</option>
+              <option *ngFor="let category of categoryParentOptions; trackBy: trackFinancialCategory" [ngValue]="category.id">{{ category.name }}</option>
+            </select>
+          </label>
+          <label class="checkbox-field">
+            <input name="category_active" type="checkbox" [(ngModel)]="categoryForm.active" />
+            <span>Activa</span>
+          </label>
+          <label class="full-field">
+            <span>Descripción</span>
+            <textarea name="category_description" rows="4" [(ngModel)]="categoryForm.description"></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar categoría</button>
+        </footer>
+      </form>
+
+      <!-- Método de pago form -->
+      <form *ngIf="activeDrawer === 'paymentMethod'" class="drawer-form" (ngSubmit)="savePaymentMethod()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Nombre</span>
+            <input name="method_name" type="text" [(ngModel)]="paymentMethodForm.name" placeholder="Efectivo, Transferencia, Mercado Pago..." />
+          </label>
+          <label>
+            <span>Tipo</span>
+            <select name="method_type" [(ngModel)]="paymentMethodForm.method_type">
+              <option value="cash">Efectivo</option>
+              <option value="bank_transfer">Transferencia bancaria</option>
+              <option value="mercadopago">Mercado Pago</option>
+              <option value="debit_card">Tarjeta de débito</option>
+              <option value="credit_card">Tarjeta de crédito</option>
+              <option value="qr">QR</option>
+              <option value="check">Cheque</option>
+              <option value="account_credit">Cuenta corriente</option>
+              <option value="other">Otro</option>
+            </select>
+          </label>
+          <label>
+            <span>Comisión %</span>
+            <input name="fee_percent" type="number" min="0" step="0.01" [(ngModel)]="paymentMethodForm.fee_percent" />
+          </label>
+          <label>
+            <span>Comisión fija</span>
+            <input name="fixed_fee" type="number" min="0" step="0.01" [(ngModel)]="paymentMethodForm.fixed_fee" />
+          </label>
+          <label class="checkbox-field">
+            <input name="method_active" type="checkbox" [(ngModel)]="paymentMethodForm.active" />
+            <span>Activo</span>
+          </label>
+          <label class="full-field">
+            <span>Notas</span>
+            <textarea name="method_notes" rows="4" [(ngModel)]="paymentMethodForm.notes"></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar método</button>
+        </footer>
+      </form>
+
+
+      <!-- Período form -->
+      <form *ngIf="activeDrawer === 'period'" class="drawer-form" (ngSubmit)="savePeriod()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Nombre</span>
+            <input name="period_name" type="text" [(ngModel)]="periodForm.name" placeholder="2026-07, Q3 2026..." />
+          </label>
+          <label>
+            <span>Tipo</span>
+            <select name="period_type" [(ngModel)]="periodForm.period_type">
+              <option value="monthly">Mensual</option>
+              <option value="quarterly">Trimestral</option>
+              <option value="yearly">Anual</option>
+              <option value="custom">Personalizado</option>
+            </select>
+          </label>
+          <label>
+            <span>Desde</span>
+            <input name="period_start" type="date" [(ngModel)]="periodForm.start_date" />
+          </label>
+          <label>
+            <span>Hasta</span>
+            <input name="period_end" type="date" [(ngModel)]="periodForm.end_date" />
+          </label>
+          <label>
+            <span>Estado</span>
+            <select name="period_status" [(ngModel)]="periodForm.status">
+              <option value="open">Abierto</option>
+              <option value="closed">Cerrado</option>
+            </select>
+          </label>
+          <label class="full-field">
+            <span>Notas</span>
+            <textarea name="period_notes" rows="4" [(ngModel)]="periodForm.notes"></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="button" class="small-outline-btn" *ngIf="periodForm.id && periodForm.status !== 'closed'" (click)="selectedPeriod && closeFinancialPeriod(selectedPeriod, $event)">Cerrar período</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar período</button>
+        </footer>
+      </form>
+
+      <!-- Fondo de reserva form -->
+      <form *ngIf="activeDrawer === 'reserveFund'" class="drawer-form" (ngSubmit)="saveReserveFund()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Nombre</span>
+            <input name="reserve_name" type="text" [(ngModel)]="reserveFundForm.name" placeholder="Compra impresora, emergencia, impuestos..." />
+          </label>
+          <label>
+            <span>Cuenta asociada</span>
+            <select name="reserve_account" [(ngModel)]="reserveFundForm.account">
+              <option [ngValue]="null">Sin cuenta asociada</option>
+              <option *ngFor="let account of activeAccounts; trackBy: trackAccount" [ngValue]="account.id">{{ account.name }}</option>
+            </select>
+          </label>
+          <label>
+            <span>Objetivo</span>
+            <input name="reserve_target" type="number" min="0" step="0.01" [(ngModel)]="reserveFundForm.target_amount" />
+          </label>
+          <label>
+            <span>Monto actual</span>
+            <input name="reserve_current" type="number" min="0" step="0.01" [(ngModel)]="reserveFundForm.current_amount" />
+          </label>
+          <label>
+            <span>Aporte mensual sugerido</span>
+            <input name="reserve_monthly" type="number" min="0" step="0.01" [(ngModel)]="reserveFundForm.monthly_contribution" />
+          </label>
+          <label class="checkbox-field">
+            <input name="reserve_active" type="checkbox" [(ngModel)]="reserveFundForm.active" />
+            <span>Activo</span>
+          </label>
+          <label class="full-field">
+            <span>Propósito</span>
+            <textarea name="reserve_purpose" rows="4" [(ngModel)]="reserveFundForm.purpose" placeholder="Para qué se separa esta plata y cuándo debería usarse."></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar fondo</button>
+        </footer>
+      </form>
+
+      <!-- Movimiento de reserva form -->
+      <form *ngIf="activeDrawer === 'reserveTransaction'" class="drawer-form" (ngSubmit)="saveReserveTransaction()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Fondo</span>
+            <select name="reserve_tx_fund" [(ngModel)]="reserveTransactionForm.reserve_fund">
+              <option [ngValue]="null">Seleccionar fondo</option>
+              <option *ngFor="let fund of activeReserveFunds; trackBy: trackReserveFund" [ngValue]="fund.id">{{ fund.name }}</option>
+            </select>
+          </label>
+          <label>
+            <span>Tipo</span>
+            <select name="reserve_tx_type" [(ngModel)]="reserveTransactionForm.transaction_type">
+              <option value="contribution">Aporte</option>
+              <option value="withdrawal">Retiro</option>
+              <option value="adjustment">Ajuste</option>
+            </select>
+          </label>
+          <label>
+            <span>Monto</span>
+            <input name="reserve_tx_amount" type="number" min="0" step="0.01" [(ngModel)]="reserveTransactionForm.amount" />
+          </label>
+          <label>
+            <span>Fecha</span>
+            <input name="reserve_tx_date" type="date" [(ngModel)]="reserveTransactionForm.date" />
+          </label>
+
+          <label *ngIf="drawerMode !== 'edit'">
+            <span>Cuenta origen / destino</span>
+            <select name="reserve_tx_account" [(ngModel)]="reserveTransactionForm.account">
+              <option [ngValue]="null">Seleccionar cuenta</option>
+              <option *ngFor="let account of activeAccounts; trackBy: trackAccount" [ngValue]="account.id">{{ account.name }}</option>
+            </select>
+          </label>
+
+          <label class="checkbox-field" *ngIf="drawerMode !== 'edit'">
+            <input name="reserve_tx_create_movement" type="checkbox" [(ngModel)]="reserveTransactionForm.create_financial_movement" />
+            <span>Mover plata entre cuentas</span>
+          </label>
+          <label class="full-field">
+            <span>Notas</span>
+            <textarea name="reserve_tx_notes" rows="4" [(ngModel)]="reserveTransactionForm.notes"></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar movimiento</button>
+        </footer>
+      </form>
+
+      <!-- Objetivo form -->
+      <form *ngIf="activeDrawer === 'goal'" class="drawer-form" (ngSubmit)="saveGoal()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Nombre</span>
+            <input name="goal_name" type="text" [(ngModel)]="goalForm.name" placeholder="Facturar 3M, juntar para impresora..." />
+          </label>
+          <label>
+            <span>Tipo</span>
+            <select name="goal_type" [(ngModel)]="goalForm.goal_type">
+              <option value="sales">Ventas</option>
+              <option value="profit">Ganancia</option>
+              <option value="orders">Pedidos</option>
+              <option value="savings">Ahorro</option>
+              <option value="cashflow">Flujo de caja</option>
+              <option value="collections">Cobranzas</option>
+              <option value="break_even">Punto de equilibrio</option>
+              <option value="other">Otro</option>
+            </select>
+          </label>
+          <label>
+            <span>Monto objetivo</span>
+            <input name="goal_target_amount" type="number" min="0" step="0.01" [(ngModel)]="goalForm.target_amount" />
+          </label>
+          <label>
+            <span>Monto actual</span>
+            <input name="goal_current_amount" type="number" min="0" step="0.01" [(ngModel)]="goalForm.current_amount" />
+          </label>
+          <label>
+            <span>Cantidad objetivo</span>
+            <input name="goal_target_quantity" type="number" min="0" [(ngModel)]="goalForm.target_quantity" />
+          </label>
+          <label>
+            <span>Cantidad actual</span>
+            <input name="goal_current_quantity" type="number" min="0" [(ngModel)]="goalForm.current_quantity" />
+          </label>
+          <label>
+            <span>Desde</span>
+            <input name="goal_period_start" type="date" [(ngModel)]="goalForm.period_start" />
+          </label>
+          <label>
+            <span>Hasta</span>
+            <input name="goal_period_end" type="date" [(ngModel)]="goalForm.period_end" />
+          </label>
+          <label>
+            <span>Estado</span>
+            <select name="goal_status" [(ngModel)]="goalForm.status">
+              <option value="active">Activo</option>
+              <option value="completed">Completado</option>
+              <option value="failed">No cumplido</option>
+              <option value="cancelled">Cancelado</option>
+            </select>
+          </label>
+          <label class="checkbox-field">
+            <input name="goal_active" type="checkbox" [(ngModel)]="goalForm.active" />
+            <span>Activo</span>
+          </label>
+          <label class="full-field">
+            <span>Notas</span>
+            <textarea name="goal_notes" rows="4" [(ngModel)]="goalForm.notes"></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar objetivo</button>
+        </footer>
+      </form>
+
+      <!-- Distribución form -->
+      <form *ngIf="activeDrawer === 'profitDistribution'" class="drawer-form" (ngSubmit)="saveProfitDistribution()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Destinatario</span>
+            <input name="distribution_recipient" type="text" [(ngModel)]="profitDistributionForm.recipient_name" placeholder="Tiago, Socio, Empresa, Reserva..." />
+          </label>
+          <label>
+            <span>Tipo</span>
+            <select name="distribution_type" [(ngModel)]="profitDistributionForm.recipient_type">
+              <option value="employee">Empleado</option>
+              <option value="company">Empresa</option>
+              <option value="partner">Socio</option>
+              <option value="reserve">Fondo de reserva</option>
+              <option value="other">Otro</option>
+            </select>
+          </label>
+          <label>
+            <span>Fondo asociado</span>
+            <select name="distribution_reserve" [(ngModel)]="profitDistributionForm.reserve_fund">
+              <option [ngValue]="null">Sin fondo</option>
+              <option *ngFor="let fund of activeReserveFunds; trackBy: trackReserveFund" [ngValue]="fund.id">{{ fund.name }}</option>
+            </select>
+          </label>
+          <label>
+            <span>Cuenta de pago</span>
+            <select name="distribution_account" [(ngModel)]="profitDistributionForm.account">
+              <option [ngValue]="null">Seleccionar cuenta</option>
+              <option *ngFor="let account of activeAccounts; trackBy: trackAccount" [ngValue]="account.id">{{ account.name }}</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Estado</span>
+            <select name="distribution_status" [(ngModel)]="profitDistributionForm.payment_status">
+              <option value="pending">Pendiente</option>
+              <option value="paid">Pagado</option>
+              <option value="cancelled">Cancelado</option>
+            </select>
+          </label>
+
+          <label class="checkbox-field">
+            <input name="distribution_create_movement" type="checkbox" [(ngModel)]="profitDistributionForm.create_financial_movement" />
+            <span>Crear movimiento financiero al pagar</span>
+          </label>
+
+          <label>
+            <span>Monto</span>
+            <input name="distribution_amount" type="number" min="0" step="0.01" [(ngModel)]="profitDistributionForm.amount" />
+          </label>
+          <label>
+            <span>Porcentaje aplicado</span>
+            <input name="distribution_percentage" type="number" min="0" step="0.01" [(ngModel)]="profitDistributionForm.percentage" />
+          </label>
+          <label>
+            <span>Período desde</span>
+            <input name="distribution_period_start" type="date" [(ngModel)]="profitDistributionForm.period_start" />
+          </label>
+          <label>
+            <span>Período hasta</span>
+            <input name="distribution_period_end" type="date" [(ngModel)]="profitDistributionForm.period_end" />
+          </label>
+          <label>
+            <span>Vencimiento</span>
+            <input name="distribution_due" type="date" [(ngModel)]="profitDistributionForm.due_date" />
+          </label>
+          <label>
+            <span>Fecha de pago</span>
+            <input name="distribution_paid" type="date" [(ngModel)]="profitDistributionForm.paid_date" />
+          </label>
+          <label class="full-field">
+            <span>Notas</span>
+            <textarea name="distribution_notes" rows="4" [(ngModel)]="profitDistributionForm.notes"></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="button" class="small-outline-btn" *ngIf="profitDistributionForm.id && profitDistributionForm.payment_status !== 'paid'" (click)="selectedProfitDistribution && markDistributionPaid(selectedProfitDistribution)">Marcar pagado</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Guardar distribución</button>
+        </footer>
+      </form>
+
+      <!-- Comprobante form -->
+      <form *ngIf="activeDrawer === 'attachment'" class="drawer-form" (ngSubmit)="saveAttachment()">
+        <section class="drawer-section form-grid">
+          <label>
+            <span>Asociar a</span>
+            <select name="attachment_link_type" [(ngModel)]="attachmentForm.link_type">
+              <option value="movement">Movimiento</option>
+              <option value="reserve_fund">Fondo de reserva</option>
+              <option value="financial_goal">Objetivo financiero</option>
+              <option value="profit_distribution">Distribución de ganancia</option>
+            </select>
+          </label>
+
+          <label *ngIf="attachmentForm.link_type === 'movement'">
+            <span>Movimiento</span>
+            <select name="attachment_movement" [(ngModel)]="attachmentForm.movement">
+              <option [ngValue]="null">Seleccionar movimiento</option>
+              <option *ngFor="let movement of fullMovements; trackBy: trackMovement" [ngValue]="movement.id">{{ movement.transaction_date }} · {{ movement.description }}</option>
+            </select>
+          </label>
+
+          <label *ngIf="attachmentForm.link_type === 'reserve_fund'">
+            <span>Fondo</span>
+            <select name="attachment_reserve" [(ngModel)]="attachmentForm.reserve_fund">
+              <option [ngValue]="null">Seleccionar fondo</option>
+              <option *ngFor="let fund of reserveFunds; trackBy: trackReserveFund" [ngValue]="fund.id">{{ fund.name }}</option>
+            </select>
+          </label>
+
+          <label *ngIf="attachmentForm.link_type === 'financial_goal'">
+            <span>Objetivo</span>
+            <select name="attachment_goal" [(ngModel)]="attachmentForm.financial_goal">
+              <option [ngValue]="null">Seleccionar objetivo</option>
+              <option *ngFor="let goal of financialGoals; trackBy: trackGoal" [ngValue]="goal.id">{{ goal.name }}</option>
+            </select>
+          </label>
+
+          <label *ngIf="attachmentForm.link_type === 'profit_distribution'">
+            <span>Distribución</span>
+            <select name="attachment_distribution" [(ngModel)]="attachmentForm.profit_distribution">
+              <option [ngValue]="null">Seleccionar distribución</option>
+              <option *ngFor="let distribution of profitDistributions; trackBy: trackDistribution" [ngValue]="distribution.id">{{ distribution.recipient_name }} · {{ formatMoney(distribution.amount) }}</option>
+            </select>
+          </label>
+
+          <label class="full-field file-field">
+            <span>Archivo</span>
+            <input name="attachment_file" type="file" (change)="onAttachmentFileChange($event)" />
+          </label>
+
+          <label class="full-field">
+            <span>Descripción</span>
+            <textarea name="attachment_description" rows="4" [(ngModel)]="attachmentForm.description" placeholder="Factura de compra, comprobante de transferencia, ticket..."></textarea>
+          </label>
+        </section>
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="savingDrawer">Subir comprobante</button>
+        </footer>
+      </form>
+
+    </aside>
   </div>
 
 </section>

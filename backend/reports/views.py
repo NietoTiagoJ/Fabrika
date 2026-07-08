@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 class ReportsMixin:
     def get_company(self, request):
-        return request.user.company
+        return getattr(request.user, "company", None)
 
     def get_period(self, request):
         today = timezone.localdate()
@@ -65,6 +65,93 @@ class ReportsMixin:
             return model._meta.get_field(field_name)
         except Exception:
             return None
+
+    def first_existing_field(self, model, candidate_fields):
+        for field_name in candidate_fields:
+            if self.model_has_field(model, field_name):
+                return field_name
+
+        return None
+
+    def empty_response(self):
+        return {
+            "period": {
+                "start_date": "",
+                "end_date": "",
+            },
+            "summary": {
+                "sales": 0,
+                "collected": 0,
+                "pending_collection": 0,
+                "gross_profit": 0,
+                "gross_margin_percent": 0,
+                "net_financial_result": 0,
+                "orders": 0,
+                "quotes": 0,
+                "active_employees": 0,
+                "monthly_payroll": 0,
+                "low_stock": 0,
+                "overdue_orders": 0,
+            },
+            "sales": self.empty_sales_report(),
+            "quotes": {
+                "total_quotes": 0,
+                "approved_quotes": 0,
+                "rejected_quotes": 0,
+                "converted_quotes": 0,
+                "sent_quotes": 0,
+                "conversion_rate_percent": 0,
+                "potential_revenue": 0,
+                "by_status": [],
+            },
+            "finance": self.empty_finance_report(),
+            "clients": {
+                "total_clients": 0,
+                "clients_with_sales": 0,
+                "clients_with_debt": 0,
+                "top_clients": [],
+            },
+            "inventory": {
+                "total_items": 0,
+                "low_stock": 0,
+                "out_of_stock": 0,
+                "consumables": 0,
+                "assets": 0,
+                "top_colors": [],
+            },
+            "production": {
+                "active_orders": 0,
+                "queued": 0,
+                "printing": 0,
+                "postprocessing": 0,
+                "ready": 0,
+                "delivered": 0,
+                "overdue": 0,
+                "by_status": [],
+            },
+            "employees": {
+                "total": 0,
+                "active": 0,
+                "inactive": 0,
+                "on_leave": 0,
+                "monthly_payroll": 0,
+                "hourly_cost_total": 0,
+                "by_area": [],
+                "by_status": [],
+            },
+            "costs": {
+                "total_costs": 0,
+                "paid_costs": 0,
+                "pending_costs": 0,
+                "overdue_costs": 0,
+                "total_amount": 0,
+                "paid_amount": 0,
+                "pending_amount": 0,
+                "by_status": [],
+            },
+            "alerts": [],
+            "generated_at": timezone.now(),
+        }
 
     def apply_period_filter(self, queryset, start_date, end_date, candidate_fields):
         model = queryset.model
@@ -575,37 +662,59 @@ class ReportsMixin:
 
         total_items = items.count()
 
+        stock_field = self.first_existing_field(
+            Inventory,
+            ["stock", "current_stock", "quantity", "available_stock"],
+        )
+        minimum_stock_field = self.first_existing_field(
+            Inventory,
+            ["minimum_stock", "min_stock", "reorder_point"],
+        )
+
         low_stock = 0
         out_of_stock = 0
 
-        if self.model_has_field(Inventory, "stock"):
-            out_of_stock = items.filter(stock__lte=0).count()
+        if stock_field:
+            out_of_stock = items.filter(**{f"{stock_field}__lte": 0}).count()
 
-            if self.model_has_field(Inventory, "minimum_stock"):
+            if minimum_stock_field:
                 low_stock = items.filter(
-                    stock__lte=F("minimum_stock"),
-                    stock__gt=0,
+                    **{
+                        f"{stock_field}__lte": F(minimum_stock_field),
+                        f"{stock_field}__gt": 0,
+                    }
                 ).count()
+
+        kind_field = self.first_existing_field(
+            Inventory,
+            ["item_kind", "item_type", "type", "category_type"],
+        )
 
         consumables = 0
         assets = 0
 
-        if self.model_has_field(Inventory, "item_kind"):
-            consumables = items.filter(item_kind="consumable").count()
-            assets = items.filter(item_kind="asset").count()
+        if kind_field:
+            consumables = items.filter(**{kind_field: "consumable"}).count()
+            assets = items.filter(**{kind_field: "asset"}).count()
+
+        color_field = self.first_existing_field(
+            Inventory,
+            ["color", "color_name"],
+        )
 
         top_colors = []
 
-        if self.model_has_field(Inventory, "color"):
-            if self.model_has_field(Inventory, "stock"):
+        if color_field:
+            color_queryset = items.exclude(**{color_field: ""})
+
+            if stock_field:
                 top_colors = list(
-                    items
-                    .exclude(color="")
-                    .values("color")
+                    color_queryset
+                    .values(color_field)
                     .annotate(
                         items=Count("id"),
                         stock=Coalesce(
-                            Sum("stock"),
+                            Sum(stock_field),
                             Decimal("0.00"),
                             output_field=DecimalField(max_digits=14, decimal_places=2),
                         ),
@@ -614,15 +723,18 @@ class ReportsMixin:
                 )
 
                 for item in top_colors:
+                    item["color"] = item.pop(color_field) or "Sin color"
                     item["stock"] = self.money(item["stock"])
             else:
                 top_colors = list(
-                    items
-                    .exclude(color="")
-                    .values("color")
+                    color_queryset
+                    .values(color_field)
                     .annotate(items=Count("id"))
                     .order_by("-items")[:10]
                 )
+
+                for item in top_colors:
+                    item["color"] = item.pop(color_field) or "Sin color"
 
         return {
             "total_items": total_items,
@@ -632,6 +744,7 @@ class ReportsMixin:
             "assets": assets,
             "top_colors": top_colors,
         }
+
 
     # =========================
     # PRODUCTION
@@ -777,20 +890,41 @@ class ReportsMixin:
             costs,
             start_date,
             end_date,
-            ["created_at", "updated_at", "due_date"],
+            ["created_at", "updated_at", "due_date", "paid_date"],
         )
 
-        total_amount = self.sum_field(period_costs, "amount")
-        paid_amount = self.sum_field(period_costs, "paid_amount")
-        pending_amount = self.sum_field(period_costs, "remaining_amount")
+        status_field = self.first_existing_field(
+            Cost,
+            ["payment_status", "status"],
+        )
+        amount_field = self.first_existing_field(
+            Cost,
+            ["amount", "total_amount", "cost_amount"],
+        )
+        paid_amount_field = self.first_existing_field(
+            Cost,
+            ["paid_amount", "amount_paid"],
+        )
+        pending_amount_field = self.first_existing_field(
+            Cost,
+            ["remaining_amount", "pending_amount", "amount_pending"],
+        )
+
+        total_amount = self.sum_field(period_costs, amount_field) if amount_field else Decimal("0.00")
+        paid_amount = self.sum_field(period_costs, paid_amount_field) if paid_amount_field else Decimal("0.00")
+
+        if pending_amount_field:
+            pending_amount = self.sum_field(period_costs, pending_amount_field)
+        else:
+            pending_amount = total_amount - paid_amount
 
         paid_costs = 0
         pending_costs = 0
 
-        if self.model_has_field(Cost, "payment_status"):
-            paid_costs = period_costs.filter(payment_status="paid").count()
+        if status_field:
+            paid_costs = period_costs.filter(**{status_field: "paid"}).count()
             pending_costs = period_costs.filter(
-                payment_status__in=["pending", "partial"]
+                **{f"{status_field}__in": ["pending", "partial"]}
             ).count()
 
         overdue_costs = 0
@@ -800,9 +934,9 @@ class ReportsMixin:
                 due_date__lt=timezone.localdate(),
             )
 
-            if self.model_has_field(Cost, "payment_status"):
+            if status_field:
                 overdue_queryset = overdue_queryset.exclude(
-                    payment_status__in=["paid", "cancelled"]
+                    **{f"{status_field}__in": ["paid", "cancelled"]}
                 )
 
             overdue_costs = overdue_queryset.count()
@@ -815,8 +949,9 @@ class ReportsMixin:
             "total_amount": self.money(total_amount),
             "paid_amount": self.money(paid_amount),
             "pending_amount": self.money(pending_amount),
-            "by_status": self.count_by_field(period_costs, "payment_status"),
+            "by_status": self.count_by_field(period_costs, status_field) if status_field else [],
         }
+
 
     # =========================
     # ALERTS
@@ -900,6 +1035,14 @@ class ReportsMixin:
         return alerts
 
     def build_dashboard(self, company, start_date, end_date):
+        if not company:
+            data = self.empty_response()
+            data["period"] = {
+                "start_date": start_date,
+                "end_date": end_date,
+            }
+            return data
+
         sales = self.build_sales_report(company, start_date, end_date)
         quotes = self.build_quotes_report(company, start_date, end_date)
         finance = self.build_finance_report(company, start_date, end_date)

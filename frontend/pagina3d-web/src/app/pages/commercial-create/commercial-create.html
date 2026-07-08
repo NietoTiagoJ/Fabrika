@@ -275,13 +275,40 @@
                   >
                     <option [ngValue]="null">Seleccionar producto</option>
 
-                    @for (product of catalogProducts; track product.id) {
+                    @for (product of getCatalogProductOptions(); track product.id) {
                       <option [ngValue]="product.id">
-                        {{ product.name }}
+                        {{ getCatalogProductName(product) }}
+                        @if (getCatalogProductSku(product)) {
+                          · {{ getCatalogProductSku(product) }}
+                        }
                       </option>
                     }
                   </select>
+
+                  @if (catalogProducts.length === 0) {
+                    <small class="internal-help warning-help">
+                      No hay productos activos cargados en el catálogo.
+                    </small>
+                  }
                 </div>
+
+                @if (getSelectedCatalogProduct(item)) {
+                  <div class="wide catalog-selected-box">
+                    @if (getCatalogProductImage(getSelectedCatalogProduct(item))) {
+                      <img
+                        [src]="getCatalogProductImage(getSelectedCatalogProduct(item))"
+                        alt="Producto del catálogo"
+                      >
+                    } @else {
+                      <div class="catalog-placeholder">CAT</div>
+                    }
+
+                    <div>
+                      <strong>{{ getCatalogProductName(getSelectedCatalogProduct(item)) }}</strong>
+                      <small>{{ getCatalogProductSecondaryLabel(getSelectedCatalogProduct(item)) }}</small>
+                    </div>
+                  </div>
+                }
               }
 
               @if (item.kind === 'service') {
@@ -546,7 +573,7 @@
         <input
           type="file"
           multiple
-          accept=".stl,.3mf,.obj,.step,.pdf,.png,.jpg,.jpeg,.zip,.rar"
+          accept=".stl,.3mf,.obj,.step,.pdf,.png,.jpg,.jpeg,.webp,.zip,.rar"
           (change)="onFilesSelected($event)"
         >
 
@@ -558,6 +585,16 @@
         <div class="file-list">
           @for (file of attachedFiles; track $index) {
             <div class="file-row">
+              @if (file.previewUrl) {
+                <img
+                  class="file-preview"
+                  [src]="file.previewUrl"
+                  alt="Vista previa"
+                >
+              } @else {
+                <span class="file-icon">📎</span>
+              }
+
               <div>
                 <strong>{{ file.name }}</strong>
                 <small>{{ file.type }} · {{ formatFileSize(file.size) }}</small>
@@ -695,7 +732,16 @@
 
       @for (file of attachedFiles.slice(0, 4); track $index) {
         <div class="mini-file">
-          <span>📎</span>
+          @if (file.previewUrl) {
+            <img
+              class="mini-file-preview"
+              [src]="file.previewUrl"
+              alt="Vista previa"
+            >
+          } @else {
+            <span>📎</span>
+          }
+
           <div>
             <strong>{{ file.name }}</strong>
             <small>{{ formatFileSize(file.size) }}</small>

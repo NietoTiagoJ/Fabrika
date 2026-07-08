@@ -28,7 +28,6 @@ export interface ProductionEvent {
   created_by_username?: string;
 }
 
-
 export interface CloseProductionQueuePayload {
   quantity_completed?: number | string;
   quantity_failed?: number | string;
@@ -42,6 +41,7 @@ export interface CloseProductionQueueResponse {
   quantity_failed: string;
   order_status?: string | null;
 }
+
 export interface ProductionMaterialAvailabilityItem {
   inventory: number;
   name: string;
@@ -69,6 +69,7 @@ export interface ProductionMaterialAvailability {
   missing_materials: ProductionMaterialAvailabilityItem[];
   detail: string;
 }
+
 export interface ProductionFailure {
   id: number;
 
@@ -181,6 +182,42 @@ export interface QualityCheck {
   updated_at: string;
 }
 
+export interface ProductionMaterialSummary {
+  reservation_id: number;
+  inventory: number | null;
+  name: string;
+  sku: string;
+  unit: string;
+  item_kind: string;
+  category: string;
+  color: string;
+  brand: string;
+  source: string;
+  status: string;
+  estimated_quantity: string;
+  reserved_quantity: string;
+  consumed_quantity: string;
+  released_quantity: string;
+  remaining_quantity: string;
+}
+
+export interface ProductionServiceSummary {
+  job_id: number;
+  name: string;
+  job_type: string;
+  job_type_label: string;
+  status: string;
+  estimated_minutes: number;
+  actual_work_minutes: number;
+}
+
+export interface ProductionPrinterSummary {
+  id: number;
+  name: string;
+  status: string;
+  model: string;
+}
+
 export interface ProductionJob {
   id: number;
 
@@ -248,7 +285,6 @@ export interface ProductionJob {
   created_by: number | null;
   depends_on: number[];
 
-  // Campos enriquecidos en frontend desde la queue.
   _queue?: ProductionQueue;
   _queue_code?: string;
   _order_number?: string;
@@ -263,6 +299,7 @@ export interface ProductionQueue {
   id: number;
 
   jobs: ProductionJob[];
+
   quality_approved?: boolean;
   has_open_jobs?: boolean;
   has_open_reservations?: boolean;
@@ -271,8 +308,10 @@ export interface ProductionQueue {
   can_confirm_materials?: boolean;
   can_start_production?: boolean;
   can_close?: boolean;
+  close_blockers?: string[];
   next_action?: string | null;
   next_action_label?: string;
+
   events?: ProductionEvent[];
   failures?: ProductionFailure[];
   material_reservations?: ProductionReservation[];
@@ -324,6 +363,15 @@ export interface ProductionQueue {
   product_name?: string;
   product_sku?: string;
   bom_name?: string;
+
+  main_piece_name?: string;
+  materials_summary?: ProductionMaterialSummary[];
+  materials_summary_text?: string;
+  services_summary?: ProductionServiceSummary[];
+  services_summary_text?: string;
+  printer_summary?: ProductionPrinterSummary[];
+  production_short_status?: string;
+  production_short_status_label?: string;
 
   created_at: string;
   updated_at: string;
@@ -389,6 +437,25 @@ export interface CloseMaterialsPayload {
   notes?: string;
 }
 
+export interface SaveQueuePlanningPayload {
+  job_id: number;
+  printer: number;
+  inventory: number;
+  estimated_minutes: number;
+  reserved_quantity: string | number;
+  notes?: string;
+  confirm?: boolean;
+}
+
+export interface SaveQueuePlanningResponse {
+  success: boolean;
+  status: string;
+  reservation_id: number;
+  reservation_created: boolean;
+  material_availability: ProductionMaterialAvailability;
+  queue: ProductionQueue;
+}
+
 export interface CloseProductionPayload {
   quantity_completed?: string | number;
   quantity_failed?: string | number;
@@ -409,12 +476,17 @@ export class ProductionService {
     return this.http.get<ApiListResponse<ProductionQueue>>(`${this.apiUrl}/queues/`);
   }
 
+  getQueue(id: number): Observable<ProductionQueue> {
+    return this.http.get<ProductionQueue>(`${this.apiUrl}/queues/${id}/`);
+  }
+
   getJobs(): Observable<ApiListResponse<ProductionJob>> {
     return this.http.get<ApiListResponse<ProductionJob>>(`${this.apiUrl}/jobs/`);
   }
 
-  
-
+  getJob(id: number): Observable<ProductionJob> {
+    return this.http.get<ProductionJob>(`${this.apiUrl}/jobs/${id}/`);
+  }
 
   getReservations(): Observable<ApiListResponse<ProductionReservation>> {
     return this.http.get<ApiListResponse<ProductionReservation>>(`${this.apiUrl}/reservations/`);
@@ -440,12 +512,28 @@ export class ProductionService {
     return this.http.post<ProductionQueue>(`${this.apiUrl}/queues/`, payload);
   }
 
-  updateQueue(id: number, payload: Partial<CreateProductionQueuePayload>): Observable<ProductionQueue> {
+  updateQueue(
+    id: number,
+    payload: Partial<CreateProductionQueuePayload>,
+  ): Observable<ProductionQueue> {
     return this.http.patch<ProductionQueue>(`${this.apiUrl}/queues/${id}/`, payload);
   }
 
-  applyBom(queueId: number, payload: { bom_id?: number; bom?: number; quantity?: string | number }): Observable<unknown> {
+  applyBom(
+    queueId: number,
+    payload: { bom_id?: number; bom?: number; quantity?: string | number },
+  ): Observable<unknown> {
     return this.http.post(`${this.apiUrl}/queues/${queueId}/apply-bom/`, payload);
+  }
+
+  saveQueuePlanning(
+    queueId: number,
+    payload: SaveQueuePlanningPayload,
+  ): Observable<SaveQueuePlanningResponse> {
+    return this.http.post<SaveQueuePlanningResponse>(
+      `${this.apiUrl}/queues/${queueId}/save-planning/`,
+      payload,
+    );
   }
 
   markQueuePlanned(queueId: number): Observable<unknown> {
@@ -462,7 +550,10 @@ export class ProductionService {
     return this.http.post(`${this.apiUrl}/queues/${queueId}/confirm-materials/`, {});
   }
 
-  updateJob(id: number, payload: Partial<CreateProductionJobPayload>): Observable<ProductionJob> {
+  updateJob(
+    id: number,
+    payload: Partial<CreateProductionJobPayload>,
+  ): Observable<ProductionJob> {
     return this.http.patch<ProductionJob>(`${this.apiUrl}/jobs/${id}/`, payload);
   }
 
@@ -470,7 +561,10 @@ export class ProductionService {
     return this.http.post<ProductionReservation>(`${this.apiUrl}/reservations/`, payload);
   }
 
-  updateReservation(id: number, payload: Partial<ProductionReservation>): Observable<ProductionReservation> {
+  updateReservation(
+    id: number,
+    payload: Partial<ProductionReservation>,
+  ): Observable<ProductionReservation> {
     return this.http.patch<ProductionReservation>(`${this.apiUrl}/reservations/${id}/`, payload);
   }
 
@@ -500,9 +594,6 @@ export class ProductionService {
     );
   }
 
-
-
-  
   createJob(payload: CreateProductionJobPayload): Observable<ProductionJob> {
     return this.http.post<ProductionJob>(`${this.apiUrl}/jobs/`, payload);
   }
@@ -519,7 +610,10 @@ export class ProductionService {
     return this.http.post(`${this.apiUrl}/jobs/${id}/resume/`, {});
   }
 
-  finishJob(id: number, payload: { actual_work_minutes?: number } = {}): Observable<unknown> {
+  finishJob(
+    id: number,
+    payload: { actual_work_minutes?: number } = {},
+  ): Observable<unknown> {
     return this.http.post(`${this.apiUrl}/jobs/${id}/finish/`, payload);
   }
 
@@ -534,8 +628,6 @@ export class ProductionService {
     return this.http.post(`${this.apiUrl}/jobs/${id}/close-materials/`, payload);
   }
 
-  
-
   createFailure(payload: Partial<ProductionFailure>): Observable<ProductionFailure> {
     return this.http.post<ProductionFailure>(`${this.apiUrl}/failures/`, payload);
   }
@@ -544,5 +636,3 @@ export class ProductionService {
     return this.http.post<QualityCheck>(`${this.apiUrl}/quality-checks/`, payload);
   }
 }
-
-

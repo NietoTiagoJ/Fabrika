@@ -2,59 +2,39 @@
 
   <header class="employees-header">
     <div>
+      <span class="eyebrow">Equipo interno</span>
       <h1>Empleados</h1>
-      <p>Gestioná el equipo, sus áreas, costos, estados y datos operativos.</p>
+      <p>Gestioná personas, áreas, costos laborales, estados y eventos operativos.</p>
     </div>
 
     <div class="header-actions">
-      <button
-        type="button"
-        class="secondary-btn"
-        (click)="reload()"
-      >
+      <button type="button" class="secondary-btn" (click)="reload()">
         Actualizar
       </button>
 
-      <button
-        type="button"
-        class="primary-btn"
-        (click)="openCreateForm()"
-      >
-        ＋ Nuevo empleado
+      <button type="button" class="primary-btn" (click)="openCreateForm()">
+        + Nuevo empleado
       </button>
     </div>
   </header>
 
-  <div
-    *ngIf="loading"
-    class="state-card"
-  >
-    Cargando empleados...
-  </div>
-
-  <div
-    *ngIf="error"
-    class="error-card"
-  >
-    {{ error }}
-  </div>
-
-  <!-- ========================= -->
-  <!-- RESUMEN -->
-  <!-- ========================= -->
+  @if (error) {
+    <div class="error-card">
+      {{ error }}
+    </div>
+  }
 
   <section class="summary-grid">
-
     <article class="summary-card">
       <span>Total empleados</span>
       <strong>{{ summary.total }}</strong>
-      <small>Registrados en el sistema</small>
+      <small>Registrados</small>
     </article>
 
-    <article class="summary-card positive">
+    <article class="summary-card success">
       <span>Activos</span>
       <strong>{{ summary.active }}</strong>
-      <small>Disponibles para operar</small>
+      <small>Disponibles para trabajar</small>
     </article>
 
     <article class="summary-card warning">
@@ -65,8 +45,8 @@
 
     <article class="summary-card muted">
       <span>Inactivos</span>
-      <strong>{{ summary.inactive }}</strong>
-      <small>No disponibles</small>
+      <strong>{{ inactiveEmployeesCount }}</strong>
+      <small>Inactivos, egresos o bajas</small>
     </article>
 
     <article class="summary-card money-card">
@@ -78,609 +58,561 @@
     <article class="summary-card money-card">
       <span>Promedio sueldo</span>
       <strong>{{ formatMoney(averageSalary) }}</strong>
-      <small>Sobre empleados activos</small>
+      <small>Sobre activos</small>
     </article>
-
   </section>
 
-  <!-- ========================= -->
-  <!-- FILTROS -->
-  <!-- ========================= -->
-
   <section class="filters-card">
-
-    <div class="filter-group search-group">
-      <label>Buscar</label>
+    <label class="filter-group search-group">
+      <span>Buscar</span>
       <input
         type="text"
-        placeholder="Nombre, documento, email, teléfono..."
+        placeholder="Nombre, documento, email, teléfono, puesto..."
         [(ngModel)]="filters.search"
         (keyup.enter)="applyFilters()"
       />
-    </div>
+    </label>
 
-    <div class="filter-group">
-      <label>Estado</label>
-      <select
-        [(ngModel)]="filters.status"
-        (change)="applyFilters()"
-      >
+    <label class="filter-group">
+      <span>Estado</span>
+      <select [(ngModel)]="filters.status" (change)="applyFilters()">
         <option value="">Todos</option>
-        <option value="active">Activo</option>
-        <option value="inactive">Inactivo</option>
-        <option value="on_leave">Licencia</option>
-        <option value="fired">Despedido</option>
-        <option value="resigned">Renunció</option>
+        @for (status of options.statuses; track status.value) {
+          <option [value]="status.value">{{ status.label }}</option>
+        }
       </select>
-    </div>
+    </label>
 
-    <div class="filter-group">
-      <label>Área</label>
-      <select
-        [(ngModel)]="filters.area"
-        (change)="applyFilters()"
-      >
+    <label class="filter-group">
+      <span>Área</span>
+      <select [(ngModel)]="filters.area" (change)="applyFilters()">
         <option value="">Todas</option>
-        <option value="production">Producción</option>
-        <option value="admin">Administración</option>
-        <option value="commercial">Comercial</option>
-        <option value="finance">Finanzas</option>
-        <option value="logistics">Logística</option>
-        <option value="maintenance">Mantenimiento</option>
-        <option value="general">General</option>
+        @for (area of options.areas; track area.value) {
+          <option [value]="area.value">{{ area.label }}</option>
+        }
       </select>
-    </div>
+    </label>
 
-    <div class="filter-group">
-      <label>Contrato</label>
-      <select
-        [(ngModel)]="filters.contract_type"
-        (change)="applyFilters()"
-      >
+    <label class="filter-group">
+      <span>Contrato</span>
+      <select [(ngModel)]="filters.contract_type" (change)="applyFilters()">
         <option value="">Todos</option>
-        <option value="full_time">Tiempo completo</option>
-        <option value="part_time">Medio tiempo</option>
-        <option value="hourly">Por hora</option>
-        <option value="temporary">Temporal</option>
-        <option value="contractor">Contratista</option>
-        <option value="other">Otro</option>
+        @for (contract of options.contract_types; track contract.value) {
+          <option [value]="contract.value">{{ contract.label }}</option>
+        }
       </select>
-    </div>
+    </label>
 
-    <div class="filter-group">
-      <label>Activo</label>
-      <select
-        [(ngModel)]="filters.active"
-        (change)="applyFilters()"
-      >
+    <label class="filter-group">
+      <span>Activo</span>
+      <select [(ngModel)]="filters.active" (change)="applyFilters()">
         <option value="">Todos</option>
         <option value="true">Solo activos</option>
         <option value="false">Solo inactivos</option>
       </select>
-    </div>
+    </label>
+
+    <label class="filter-group">
+      <span>Orden</span>
+      <select [(ngModel)]="filters.ordering" (change)="applyFilters()">
+        <option value="-created_at">Más recientes</option>
+        <option value="created_at">Más antiguos</option>
+        <option value="first_name">Nombre A-Z</option>
+        <option value="-first_name">Nombre Z-A</option>
+        <option value="-base_salary">Mayor sueldo</option>
+        <option value="base_salary">Menor sueldo</option>
+      </select>
+    </label>
 
     <div class="filter-actions">
-      <button
-        type="button"
-        class="secondary-btn"
-        (click)="applyFilters()"
-      >
+      <button type="button" class="secondary-btn" (click)="applyFilters()">
         Filtrar
       </button>
 
-      <button
-        type="button"
-        class="ghost-btn"
-        (click)="clearFilters()"
-      >
+      <button type="button" class="ghost-btn" (click)="clearFilters()">
         Limpiar
       </button>
     </div>
-
   </section>
 
-  <!-- ========================= -->
-  <!-- CONTENIDO -->
-  <!-- ========================= -->
+  @if (loading) {
+    <div class="state-card">Cargando empleados...</div>
+  }
 
-  <section class="employees-layout">
+  <main class="employees-layout">
 
-    <article class="employees-card">
-
+    <section class="employees-card">
       <div class="card-head">
         <div>
-          <h2>Listado de empleados</h2>
-          <p>{{ employees.length }} resultados encontrados</p>
+          <h2>Listado operativo</h2>
+          <p>{{ employees.length }} empleados encontrados</p>
         </div>
 
-        <button
-          type="button"
-          class="small-outline-btn"
-          (click)="openCreateForm()"
-        >
+        <button type="button" class="small-outline-btn" (click)="openCreateForm()">
           + Agregar
         </button>
       </div>
 
       <div class="employees-list">
+        @for (employee of employees; track employee.id) {
+          <article
+            class="employee-row"
+            [class.selected]="selectedEmployee?.id === employee.id"
+            [class.inactive]="!employee.is_active_employee"
+            (click)="openDetailDrawer(employee)"
+          >
+            <div class="employee-avatar">
+              {{ getInitials(employee) }}
+            </div>
 
-        <article
-          *ngFor="let employee of employees; trackBy: trackEmployee"
-          class="employee-row"
-          [class.inactive]="!employee.is_active_employee"
-        >
+            <div class="employee-main">
+              <div class="employee-title-row">
+                <div>
+                  <strong>{{ employee.display_name }}</strong>
+                  <span>{{ employee.employee_number }} · {{ employee.position || 'Sin puesto definido' }}</span>
+                </div>
 
-          <div class="employee-avatar">
-            {{ getInitials(employee) }}
+                <div class="row-badges">
+                  <span class="status-pill" [ngClass]="getStatusClass(employee.status)">
+                    {{ employee.status_label || getStatusLabel(employee.status) }}
+                  </span>
+
+                  <span class="area-pill" [ngClass]="getAreaClass(employee.area)">
+                    {{ employee.area_label || getAreaLabel(employee.area) }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="employee-info-grid">
+                <span><b>Contrato:</b> {{ employee.contract_type_label || getContractTypeLabel(employee.contract_type) }}</span>
+                <span><b>Teléfono:</b> {{ employee.phone || '-' }}</span>
+                <span><b>Email:</b> {{ employee.email || '-' }}</span>
+                <span><b>Ingreso:</b> {{ formatDate(employee.hire_date) }}</span>
+                <span><b>Egreso:</b> {{ formatDate(employee.termination_date) }}</span>
+                <span><b>Documento:</b> {{ employee.document_number || '-' }}</span>
+              </div>
+
+              <div class="cost-strip">
+                <div>
+                  <span>Sueldo base</span>
+                  <strong>{{ formatMoney(employee.base_salary) }}</strong>
+                </div>
+
+                <div>
+                  <span>Costo/hora</span>
+                  <strong>{{ formatMoney(employee.hourly_cost) }}</strong>
+                </div>
+
+                <div>
+                  <span>Costo mensual</span>
+                  <strong>{{ formatMoney(employee.monthly_cost) }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="employee-actions" (click)="$event.stopPropagation()">
+              <button type="button" class="mini-btn" (click)="openDetailDrawer(employee)">
+                Ver
+              </button>
+
+              <button type="button" class="mini-btn" (click)="openEditForm(employee)">
+                Editar
+              </button>
+
+              <button type="button" class="mini-btn" (click)="openEventDrawer(employee)">
+                Evento
+              </button>
+
+              @if (employee.status !== 'on_leave' && employee.active) {
+                <button type="button" class="mini-btn warning-action" (click)="markOnLeave(employee)">
+                  Licencia
+                </button>
+              }
+
+              @if (!employee.is_active_employee) {
+                <button type="button" class="mini-btn success-action" (click)="activateEmployee(employee)">
+                  Activar
+                </button>
+              }
+
+              @if (employee.is_active_employee) {
+                <button type="button" class="mini-btn danger-action" (click)="deactivateEmployee(employee)">
+                  Desactivar
+                </button>
+              }
+            </div>
+          </article>
+        } @empty {
+          @if (!loading) {
+            <div class="empty-state-box">
+              No hay empleados para mostrar con los filtros actuales.
+            </div>
+          }
+        }
+      </div>
+    </section>
+
+    <section class="distribution-grid">
+      <article class="distribution-card">
+        <h3>Distribución por área</h3>
+
+        <div class="mini-list horizontal">
+          @for (item of summary.by_area; track item.area) {
+            <div class="mini-list-item">
+              <span>{{ getAreaLabel(item.area) }}</span>
+              <strong>{{ item.count }}</strong>
+            </div>
+          } @empty {
+            <div class="empty-mini">Sin datos de áreas.</div>
+          }
+        </div>
+      </article>
+
+      <article class="distribution-card">
+        <h3>Distribución por estado</h3>
+
+        <div class="mini-list horizontal">
+          @for (item of summary.by_status; track item.status) {
+            <div class="mini-list-item">
+              <span>{{ getStatusLabel(item.status) }}</span>
+              <strong>{{ item.count }}</strong>
+            </div>
+          } @empty {
+            <div class="empty-mini">Sin datos de estado.</div>
+          }
+        </div>
+      </article>
+    </section>
+
+  </main>
+
+  @if (activeDrawer !== 'none') {
+    <div class="drawer-backdrop" (click)="closeDrawer()"></div>
+
+    <aside class="drawer-panel" [class.detail-drawer]="activeDrawer === 'detail'">
+      <header class="drawer-head">
+        <div>
+          <span class="eyebrow">Empleados</span>
+          <h2>{{ drawerTitle }}</h2>
+          <p>{{ drawerSubtitle }}</p>
+        </div>
+
+        <button type="button" class="close-btn" (click)="closeDrawer()">×</button>
+      </header>
+
+      @if (formError) {
+        <div class="error-card compact">
+          {{ formError }}
+        </div>
+      }
+
+      @if (activeDrawer === 'detail' && selectedEmployee) {
+        <section class="employee-detail-drawer">
+          <div class="detail-hero">
+            <div class="employee-avatar xl">
+              {{ getInitials(selectedEmployee) }}
+            </div>
+
+            <div>
+              <h3>{{ selectedEmployee.display_name }}</h3>
+              <p>{{ selectedEmployee.employee_number }} · {{ selectedEmployee.position || 'Sin puesto definido' }}</p>
+
+              <div class="selected-badges">
+                <span class="status-pill" [ngClass]="getStatusClass(selectedEmployee.status)">
+                  {{ selectedEmployee.status_label || getStatusLabel(selectedEmployee.status) }}
+                </span>
+                <span class="area-pill" [ngClass]="getAreaClass(selectedEmployee.area)">
+                  {{ selectedEmployee.area_label || getAreaLabel(selectedEmployee.area) }}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div class="employee-main">
-            <div class="employee-title-row">
-              <div>
-                <strong>{{ employee.display_name }}</strong>
-                <span>{{ employee.employee_number }}</span>
-              </div>
+          <div class="detail-actions">
+            <button type="button" class="secondary-btn" (click)="openEditForm(selectedEmployee)">Editar</button>
+            <button type="button" class="primary-btn" (click)="openEventDrawer(selectedEmployee)">Agregar evento</button>
+          </div>
 
-              <div class="row-badges">
-                <span
-                  class="status-pill"
-                  [ngClass]="getStatusClass(employee.status)"
-                >
-                  {{ getStatusLabel(employee.status) }}
-                </span>
-
-                <span
-                  class="area-pill"
-                  [ngClass]="getAreaClass(employee.area)"
-                >
-                  {{ getAreaLabel(employee.area) }}
-                </span>
-              </div>
+          <div class="detail-grid">
+            <div>
+              <small>Contrato</small>
+              <strong>{{ selectedEmployee.contract_type_label || getContractTypeLabel(selectedEmployee.contract_type) }}</strong>
             </div>
-
-            <div class="employee-info-grid">
-              <span>
-                <b>Puesto:</b>
-                {{ employee.position || '-' }}
-              </span>
-
-              <span>
-                <b>Contrato:</b>
-                {{ getContractTypeLabel(employee.contract_type) }}
-              </span>
-
-              <span>
-                <b>Teléfono:</b>
-                {{ employee.phone || '-' }}
-              </span>
-
-              <span>
-                <b>Email:</b>
-                {{ employee.email || '-' }}
-              </span>
-
-              <span>
-                <b>Ingreso:</b>
-                {{ formatDate(employee.hire_date) }}
-              </span>
-
-              <span>
-                <b>Egreso:</b>
-                {{ formatDate(employee.termination_date) }}
-              </span>
+            <div>
+              <small>Documento</small>
+              <strong>{{ selectedEmployee.document_number || '-' }}</strong>
             </div>
-
-            <div class="cost-strip">
-              <div>
-                <span>Sueldo base</span>
-                <strong>{{ formatMoney(employee.base_salary) }}</strong>
-              </div>
-
-              <div>
-                <span>Costo por hora</span>
-                <strong>{{ formatMoney(employee.hourly_cost) }}</strong>
-              </div>
-
-              <div>
-                <span>Costo mensual</span>
-                <strong>{{ formatMoney(employee.monthly_cost) }}</strong>
-              </div>
+            <div>
+              <small>Teléfono</small>
+              <strong>{{ selectedEmployee.phone || '-' }}</strong>
             </div>
+            <div>
+              <small>Email</small>
+              <strong>{{ selectedEmployee.email || '-' }}</strong>
+            </div>
+            <div>
+              <small>Ingreso</small>
+              <strong>{{ formatDate(selectedEmployee.hire_date) }}</strong>
+            </div>
+            <div>
+              <small>Egreso</small>
+              <strong>{{ formatDate(selectedEmployee.termination_date) }}</strong>
+            </div>
+            <div>
+              <small>Sueldo base</small>
+              <strong>{{ formatMoney(selectedEmployee.base_salary) }}</strong>
+            </div>
+            <div>
+              <small>Costo por hora</small>
+              <strong>{{ formatMoney(selectedEmployee.hourly_cost) }}</strong>
+            </div>
+            <div>
+              <small>Costo mensual</small>
+              <strong>{{ formatMoney(selectedEmployee.monthly_cost) }}</strong>
+            </div>
+          </div>
 
-            <p
-              *ngIf="employee.notes"
-              class="employee-notes"
-            >
-              {{ employee.notes }}
+          <div class="detail-section">
+            <h3>Contacto de emergencia</h3>
+            <p>
+              <strong>{{ selectedEmployee.emergency_contact_name || '-' }}</strong>
+              <span>{{ selectedEmployee.emergency_contact_phone || '' }}</span>
             </p>
           </div>
 
-          <div class="employee-actions">
-            <button
-              type="button"
-              class="mini-btn"
-              (click)="openEditForm(employee)"
-            >
-              Editar
-            </button>
-
-            <button
-              type="button"
-              class="mini-btn warning-action"
-              *ngIf="employee.status !== 'on_leave' && employee.active"
-              (click)="markOnLeave(employee)"
-            >
-              Licencia
-            </button>
-
-            <button
-              type="button"
-              class="mini-btn success-action"
-              *ngIf="!employee.is_active_employee"
-              (click)="activateEmployee(employee)"
-            >
-              Activar
-            </button>
-
-            <button
-              type="button"
-              class="mini-btn danger-action"
-              *ngIf="employee.is_active_employee"
-              (click)="deactivateEmployee(employee)"
-            >
-              Desactivar
-            </button>
-
-            <button
-              type="button"
-              class="mini-btn danger-action soft"
-              *ngIf="employee.active"
-              (click)="markResigned(employee)"
-            >
-              Renunció
-            </button>
+          <div class="detail-section">
+            <h3>Notas internas</h3>
+            <p>{{ selectedEmployee.notes || 'Sin observaciones registradas.' }}</p>
           </div>
 
-        </article>
+          <div class="detail-section">
+            <div class="section-title-row">
+              <h3>Eventos recientes</h3>
+              <button type="button" class="mini-btn" (click)="openEventDrawer(selectedEmployee)">+</button>
+            </div>
 
-        <div
-          *ngIf="employees.length === 0 && !loading"
-          class="empty-state-box"
-        >
-          No hay empleados para mostrar.
-        </div>
-
-      </div>
-
-    </article>
-
-    <!-- ========================= -->
-    <!-- PANEL LATERAL -->
-    <!-- ========================= -->
-
-    <aside class="employees-sidebar">
-
-      <article class="side-card">
-        <h3>Distribución por área</h3>
-
-        <div class="mini-list">
-          <div
-            *ngFor="let item of summary.by_area"
-            class="mini-list-item"
-          >
-            <span>{{ getAreaLabel(item.area) }}</span>
-            <strong>{{ item.count }}</strong>
+            @if (loadingEvents) {
+              <div class="empty-mini">Cargando eventos...</div>
+            } @else {
+              <div class="timeline-list">
+                @for (event of selectedEventsPreview; track event.id) {
+                  <article class="timeline-item">
+                    <span></span>
+                    <div>
+                      <strong>{{ event.title }}</strong>
+                      <small>{{ event.event_type_label || getEventTypeLabel(event.event_type) }} · {{ formatDate(event.event_date) }}</small>
+                      @if (event.description) {
+                        <p>{{ event.description }}</p>
+                      }
+                    </div>
+                  </article>
+                } @empty {
+                  <div class="empty-mini">Sin eventos registrados.</div>
+                }
+              </div>
+            }
           </div>
 
-          <div
-            *ngIf="summary.by_area.length === 0"
-            class="empty-mini"
-          >
-            Sin datos de áreas.
+          <div class="detail-actions danger-zone">
+            @if (selectedEmployee.status !== 'on_leave' && selectedEmployee.active) {
+              <button type="button" class="secondary-btn warning-action" (click)="markOnLeave(selectedEmployee)">
+                Marcar licencia
+              </button>
+            }
+
+            @if (!selectedEmployee.is_active_employee) {
+              <button type="button" class="secondary-btn success-action" (click)="activateEmployee(selectedEmployee)">
+                Activar empleado
+              </button>
+            }
+
+            @if (selectedEmployee.is_active_employee) {
+              <button type="button" class="secondary-btn danger-action" (click)="deactivateEmployee(selectedEmployee)">
+                Desactivar empleado
+              </button>
+            }
+
+            @if (selectedEmployee.active) {
+              <button type="button" class="secondary-btn danger-action soft" (click)="markResigned(selectedEmployee)">
+                Marcar renuncia
+              </button>
+
+              <button type="button" class="secondary-btn danger-action soft" (click)="markFired(selectedEmployee)">
+                Marcar despido
+              </button>
+            }
           </div>
-        </div>
-      </article>
+        </section>
+      }
 
-      <article class="side-card">
-        <h3>Distribución por estado</h3>
+      @if (activeDrawer === 'employee') {
+        <form class="drawer-form" (ngSubmit)="saveEmployee()">
+          <section class="form-section">
+            <h3>Datos personales</h3>
 
-        <div class="mini-list">
-          <div
-            *ngFor="let item of summary.by_status"
-            class="mini-list-item"
-          >
-            <span>{{ getStatusLabel(item.status) }}</span>
-            <strong>{{ item.count }}</strong>
-          </div>
+            <div class="form-grid">
+              <label>
+                <span>Nombre *</span>
+                <input name="first_name" type="text" [(ngModel)]="employeeForm.first_name" />
+              </label>
 
-          <div
-            *ngIf="summary.by_status.length === 0"
-            class="empty-mini"
-          >
-            Sin datos de estado.
-          </div>
-        </div>
-      </article>
+              <label>
+                <span>Apellido</span>
+                <input name="last_name" type="text" [(ngModel)]="employeeForm.last_name" />
+              </label>
 
-      <article class="side-card action-card">
-        <div class="action-icon">♙</div>
+              <label>
+                <span>DNI / Documento</span>
+                <input name="document_number" type="text" [(ngModel)]="employeeForm.document_number" />
+              </label>
 
-        <div>
-          <h3>Próximas mejoras</h3>
-          <p>
-            Después podemos conectar empleados con producción, calendario,
-            costos laborales y reportes de productividad.
-          </p>
-        </div>
-      </article>
+              <label>
+                <span>Teléfono</span>
+                <input name="phone" type="text" [(ngModel)]="employeeForm.phone" />
+              </label>
 
+              <label class="full-field">
+                <span>Email</span>
+                <input name="email" type="email" [(ngModel)]="employeeForm.email" />
+              </label>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h3>Datos laborales</h3>
+
+            <div class="form-grid">
+              <label>
+                <span>Puesto</span>
+                <input name="position" type="text" placeholder="Ej: Operario, vendedor, administrador..." [(ngModel)]="employeeForm.position" />
+              </label>
+
+              <label>
+                <span>Área</span>
+                <select name="area" [(ngModel)]="employeeForm.area">
+                  @for (area of options.areas; track area.value) {
+                    <option [value]="area.value">{{ area.label }}</option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Estado</span>
+                <select name="status" [(ngModel)]="employeeForm.status">
+                  @for (status of options.statuses; track status.value) {
+                    <option [value]="status.value">{{ status.label }}</option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Tipo de contrato</span>
+                <select name="contract_type" [(ngModel)]="employeeForm.contract_type">
+                  @for (contract of options.contract_types; track contract.value) {
+                    <option [value]="contract.value">{{ contract.label }}</option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Fecha de ingreso</span>
+                <input name="hire_date" type="date" [(ngModel)]="employeeForm.hire_date" />
+              </label>
+
+              <label>
+                <span>Fecha de egreso</span>
+                <input name="termination_date" type="date" [(ngModel)]="employeeForm.termination_date" />
+              </label>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h3>Costos laborales</h3>
+
+            <div class="form-grid">
+              <label>
+                <span>Sueldo base mensual</span>
+                <input name="base_salary" type="number" min="0" step="0.01" [(ngModel)]="employeeForm.base_salary" />
+              </label>
+
+              <label>
+                <span>Costo por hora</span>
+                <input name="hourly_cost" type="number" min="0" step="0.01" [(ngModel)]="employeeForm.hourly_cost" />
+              </label>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h3>Contacto de emergencia</h3>
+
+            <div class="form-grid">
+              <label>
+                <span>Nombre</span>
+                <input name="emergency_contact_name" type="text" [(ngModel)]="employeeForm.emergency_contact_name" />
+              </label>
+
+              <label>
+                <span>Teléfono</span>
+                <input name="emergency_contact_phone" type="text" [(ngModel)]="employeeForm.emergency_contact_phone" />
+              </label>
+
+              <label class="full-field">
+                <span>Notas internas</span>
+                <textarea name="notes" rows="4" placeholder="Observaciones internas..." [(ngModel)]="employeeForm.notes"></textarea>
+              </label>
+            </div>
+          </section>
+
+          <footer class="drawer-actions">
+            <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+            <button type="submit" class="primary-btn" [disabled]="saving">
+              {{ saving ? 'Guardando...' : 'Guardar empleado' }}
+            </button>
+          </footer>
+        </form>
+      }
+
+      @if (activeDrawer === 'event') {
+        <form class="drawer-form" (ngSubmit)="saveEvent()">
+          <section class="form-section">
+            <h3>Evento para {{ selectedEmployee?.display_name || 'empleado' }}</h3>
+
+            <div class="form-grid single">
+              <label>
+                <span>Tipo de evento</span>
+                <select name="event_type" [(ngModel)]="eventForm.event_type">
+                  @for (type of options.event_types; track type.value) {
+                    <option [value]="type.value">{{ type.label }}</option>
+                  }
+                </select>
+              </label>
+
+              <label>
+                <span>Fecha</span>
+                <input name="event_date" type="date" [(ngModel)]="eventForm.event_date" />
+              </label>
+
+              <label>
+                <span>Título *</span>
+                <input name="event_title" type="text" placeholder="Ej: Cambio de turno, licencia, capacitación..." [(ngModel)]="eventForm.title" />
+              </label>
+
+              <label>
+                <span>Descripción</span>
+                <textarea name="event_description" rows="6" placeholder="Detalle interno del evento..." [(ngModel)]="eventForm.description"></textarea>
+              </label>
+            </div>
+          </section>
+
+          <footer class="drawer-actions">
+            <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+            <button type="submit" class="primary-btn" [disabled]="saving">
+              {{ saving ? 'Guardando...' : 'Guardar evento' }}
+            </button>
+          </footer>
+        </form>
+      }
     </aside>
-
-  </section>
-
-  <!-- ========================= -->
-  <!-- MODAL FORM -->
-  <!-- ========================= -->
-
-  <div
-    *ngIf="showForm"
-    class="modal-backdrop"
-  >
-    <section class="employee-modal">
-
-      <header class="modal-head">
-        <div>
-          <h2>
-            {{ editingEmployee ? 'Editar empleado' : 'Nuevo empleado' }}
-          </h2>
-
-          <p>
-            Cargá los datos personales, laborales y de costo del empleado.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          class="close-btn"
-          (click)="closeForm()"
-        >
-          ×
-        </button>
-      </header>
-
-      <form
-        class="employee-form"
-        (ngSubmit)="saveEmployee()"
-      >
-
-        <div
-          *ngIf="formError"
-          class="error-card compact"
-        >
-          {{ formError }}
-        </div>
-
-        <div class="form-section">
-          <h3>Datos personales</h3>
-
-          <div class="form-grid">
-
-            <label>
-              <span>Nombre *</span>
-              <input
-                name="first_name"
-                type="text"
-                [(ngModel)]="employeeForm.first_name"
-              />
-            </label>
-
-            <label>
-              <span>Apellido</span>
-              <input
-                name="last_name"
-                type="text"
-                [(ngModel)]="employeeForm.last_name"
-              />
-            </label>
-
-            <label>
-              <span>DNI / Documento</span>
-              <input
-                name="document_number"
-                type="text"
-                [(ngModel)]="employeeForm.document_number"
-              />
-            </label>
-
-            <label>
-              <span>Teléfono</span>
-              <input
-                name="phone"
-                type="text"
-                [(ngModel)]="employeeForm.phone"
-              />
-            </label>
-
-            <label class="full-field">
-              <span>Email</span>
-              <input
-                name="email"
-                type="email"
-                [(ngModel)]="employeeForm.email"
-              />
-            </label>
-
-          </div>
-        </div>
-
-        <div class="form-section">
-          <h3>Datos laborales</h3>
-
-          <div class="form-grid">
-
-            <label>
-              <span>Puesto</span>
-              <input
-                name="position"
-                type="text"
-                placeholder="Ej: Operario, vendedor, administrador..."
-                [(ngModel)]="employeeForm.position"
-              />
-            </label>
-
-            <label>
-              <span>Área</span>
-              <select
-                name="area"
-                [(ngModel)]="employeeForm.area"
-              >
-                <option value="production">Producción</option>
-                <option value="admin">Administración</option>
-                <option value="commercial">Comercial</option>
-                <option value="finance">Finanzas</option>
-                <option value="logistics">Logística</option>
-                <option value="maintenance">Mantenimiento</option>
-                <option value="general">General</option>
-              </select>
-            </label>
-
-            <label>
-              <span>Estado</span>
-              <select
-                name="status"
-                [(ngModel)]="employeeForm.status"
-              >
-                <option value="active">Activo</option>
-                <option value="inactive">Inactivo</option>
-                <option value="on_leave">Licencia</option>
-                <option value="fired">Despedido</option>
-                <option value="resigned">Renunció</option>
-              </select>
-            </label>
-
-            <label>
-              <span>Tipo de contrato</span>
-              <select
-                name="contract_type"
-                [(ngModel)]="employeeForm.contract_type"
-              >
-                <option value="full_time">Tiempo completo</option>
-                <option value="part_time">Medio tiempo</option>
-                <option value="hourly">Por hora</option>
-                <option value="temporary">Temporal</option>
-                <option value="contractor">Contratista</option>
-                <option value="other">Otro</option>
-              </select>
-            </label>
-
-            <label>
-              <span>Fecha de ingreso</span>
-              <input
-                name="hire_date"
-                type="date"
-                [(ngModel)]="employeeForm.hire_date"
-              />
-            </label>
-
-            <label>
-              <span>Fecha de egreso</span>
-              <input
-                name="termination_date"
-                type="date"
-                [(ngModel)]="employeeForm.termination_date"
-              />
-            </label>
-
-          </div>
-        </div>
-
-        <div class="form-section">
-          <h3>Costos laborales</h3>
-
-          <div class="form-grid">
-
-            <label>
-              <span>Sueldo base mensual</span>
-              <input
-                name="base_salary"
-                type="number"
-                min="0"
-                step="0.01"
-                [(ngModel)]="employeeForm.base_salary"
-              />
-            </label>
-
-            <label>
-              <span>Costo por hora</span>
-              <input
-                name="hourly_cost"
-                type="number"
-                min="0"
-                step="0.01"
-                [(ngModel)]="employeeForm.hourly_cost"
-              />
-            </label>
-
-          </div>
-        </div>
-
-        <div class="form-section">
-          <h3>Contacto de emergencia</h3>
-
-          <div class="form-grid">
-
-            <label>
-              <span>Nombre</span>
-              <input
-                name="emergency_contact_name"
-                type="text"
-                [(ngModel)]="employeeForm.emergency_contact_name"
-              />
-            </label>
-
-            <label>
-              <span>Teléfono</span>
-              <input
-                name="emergency_contact_phone"
-                type="text"
-                [(ngModel)]="employeeForm.emergency_contact_phone"
-              />
-            </label>
-
-            <label class="full-field">
-              <span>Notas</span>
-              <textarea
-                name="notes"
-                rows="3"
-                placeholder="Observaciones internas..."
-                [(ngModel)]="employeeForm.notes"
-              ></textarea>
-            </label>
-
-          </div>
-        </div>
-
-        <footer class="modal-actions">
-          <button
-            type="button"
-            class="secondary-btn"
-            (click)="closeForm()"
-          >
-            Cancelar
-          </button>
-
-          <button
-            type="submit"
-            class="primary-btn"
-            [disabled]="saving"
-          >
-            {{ saving ? 'Guardando...' : 'Guardar empleado' }}
-          </button>
-        </footer>
-
-      </form>
-
-    </section>
-  </div>
+  }
 
 </section>

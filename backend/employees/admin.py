@@ -1,6 +1,18 @@
 from django.contrib import admin
 
-from .models import Employee
+from .models import Employee, EmployeeEvent
+
+
+class EmployeeEventInline(admin.TabularInline):
+    model = EmployeeEvent
+    extra = 0
+    fields = (
+        "event_type",
+        "title",
+        "event_date",
+        "created_by",
+    )
+    readonly_fields = ("created_by",)
 
 
 @admin.register(Employee)
@@ -16,6 +28,7 @@ class EmployeeAdmin(admin.ModelAdmin):
         "base_salary",
         "hourly_cost",
         "active",
+        "created_at",
     )
 
     list_filter = (
@@ -24,6 +37,7 @@ class EmployeeAdmin(admin.ModelAdmin):
         "contract_type",
         "active",
         "hire_date",
+        "created_at",
     )
 
     search_fields = (
@@ -41,6 +55,8 @@ class EmployeeAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
+
+    inlines = [EmployeeEventInline]
 
     fieldsets = (
         (
@@ -114,4 +130,32 @@ class EmployeeAdmin(admin.ModelAdmin):
                 )
             },
         ),
+    )
+
+
+@admin.register(EmployeeEvent)
+class EmployeeEventAdmin(admin.ModelAdmin):
+    list_display = (
+        "event_date",
+        "employee",
+        "company",
+        "event_type",
+        "title",
+        "created_by",
+    )
+    list_filter = (
+        "event_type",
+        "event_date",
+        "company",
+    )
+    search_fields = (
+        "employee__first_name",
+        "employee__last_name",
+        "employee__employee_number",
+        "title",
+        "description",
+    )
+    readonly_fields = (
+        "created_at",
+        "updated_at",
     )

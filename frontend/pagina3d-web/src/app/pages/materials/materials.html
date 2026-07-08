@@ -2,138 +2,250 @@
 
   <header class="inventory-header">
     <div>
+      <span class="eyebrow">Operación</span>
       <h1>Inventario</h1>
-      <p>Control de materiales, repuestos y stock.</p>
+      <p>Stock físico, reservas, reposiciones, ingresos y consumo.</p>
     </div>
 
     <div class="header-actions">
-      <button type="button" class="secondary-button">
-        Todos los depósitos
+      <button type="button" class="secondary-button" (click)="reload()">
+        Actualizar
       </button>
 
-      <button type="button" class="filter-button">
-        Filtros
-      </button>
-
-      <button
-        type="button"
-        class="primary-button"
-        (click)="showForm = !showForm"
-      >
-        + Nuevo material
+      <button type="button" class="primary-button" (click)="toggleNewMenu()">
+        + Nuevo
       </button>
     </div>
   </header>
 
-  @if (loading) {
+  @if (showNewMenu) {
+    <div class="new-menu-backdrop" (click)="closeNewMenu()"></div>
 
+    <section class="new-menu-panel">
+      <header class="new-menu-header">
+        <button type="button" class="back-button" (click)="closeNewMenu()">← Volver</button>
+        <div>
+          <span>Crear / registrar</span>
+          <h2>¿Qué querés agregar?</h2>
+          <p>Acciones rápidas del módulo inventario, catálogo y producción.</p>
+        </div>
+      </header>
+
+      <div class="new-menu-grid">
+        <button type="button" (click)="openCreateItem()">
+          <strong>Ítem de inventario</strong>
+          <small>Material, insumo, repuesto, herramienta o activo físico</small>
+        </button>
+
+        <button type="button" (click)="openMovementForm('entry')">
+          <strong>Registrar ingreso</strong>
+          <small>Compra, carga manual, devolución o lote recibido</small>
+        </button>
+
+        <button type="button" (click)="openMovementForm('consumption')">
+          <strong>Registrar consumo</strong>
+          <small>Uso manual fuera del flujo automático de producción</small>
+        </button>
+
+        <button type="button" (click)="openMovementForm('adjustment')">
+          <strong>Ajustar stock</strong>
+          <small>Corrección por conteo físico o diferencia detectada</small>
+        </button>
+
+        <button type="button" (click)="openCreateProduct()">
+          <strong>Producto</strong>
+          <small>Producto de catálogo, personalizado o vendible</small>
+        </button>
+
+        <button type="button" (click)="openCreateVariant()">
+          <strong>Variante</strong>
+          <small>Color, material, tamaño o versión de un producto</small>
+        </button>
+
+        <button type="button" (click)="openCreateBom()">
+          <strong>BOM / Receta</strong>
+          <small>Materiales, servicios y tiempos estimados de producción</small>
+        </button>
+
+        <button type="button" (click)="openCreateService()">
+          <strong>Servicio</strong>
+          <small>Diseño, modelado, pintura, postproceso o urgencia</small>
+        </button>
+
+        <button type="button" (click)="openCreateSupplier()">
+          <strong>Proveedor</strong>
+          <small>Contacto, CUIT, datos de compra y trazabilidad</small>
+        </button>
+      </div>
+    </section>
+  }
+
+  @if (successMessage) {
+    <div class="state-card success">
+      {{ successMessage }}
+    </div>
+  }
+
+  @if (error) {
+    <div class="state-card error">
+      {{ error }}
+    </div>
+  }
+
+  <nav class="module-tabs">
+    <button type="button" [class.active]="activeInventoryView === 'stock'" (click)="setInventoryView('stock')">
+      Stock <b>{{ materials.length }}</b>
+    </button>
+    <button type="button" [class.active]="activeInventoryView === 'products'" (click)="setInventoryView('products')">
+      Productos <b>{{ products.length }}</b>
+    </button>
+    <button type="button" [class.active]="activeInventoryView === 'variants'" (click)="setInventoryView('variants')">
+      Variantes <b>{{ variants.length }}</b>
+    </button>
+    <button type="button" [class.active]="activeInventoryView === 'boms'" (click)="setInventoryView('boms')">
+      BOM / Recetas <b>{{ boms.length }}</b>
+    </button>
+    <button type="button" [class.active]="activeInventoryView === 'services'" (click)="setInventoryView('services')">
+      Servicios <b>{{ services.length }}</b>
+    </button>
+    <button type="button" [class.active]="activeInventoryView === 'suppliers'" (click)="setInventoryView('suppliers')">
+      Proveedores <b>{{ suppliers.length }}</b>
+    </button>
+    <button type="button" [class.active]="activeInventoryView === 'movements'" (click)="setInventoryView('movements')">
+      Movimientos <b>{{ movements.length }}</b>
+    </button>
+  </nav>
+
+  <section class="kpi-grid">
+
+    <article class="kpi-card state-kpi">
+      <div class="kpi-title-row">
+        <h3>Estado del inventario</h3>
+        <span class="soft-icon">▣</span>
+      </div>
+
+      <div class="inventory-state-content">
+        <div
+          class="donut"
+          [style.background]="getInventoryDonutBackground()"
+        >
+          <div>
+            <strong>{{ getTotalItemsCount() }}</strong>
+            <small>Ítems</small>
+          </div>
+        </div>
+
+        <div class="state-legend">
+          @for (state of getInventoryStateItems(); track trackState($index, state)) {
+            <p>
+              <span>
+                <i [style.background]="state.color"></i>
+                {{ state.label }}
+              </span>
+              <strong>{{ state.count }} ({{ state.percent }}%)</strong>
+            </p>
+          }
+        </div>
+      </div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-title-row">
+        <h3>Valor del inventario</h3>
+        <span class="soft-icon green">$</span>
+      </div>
+      <strong>{{ money(getInventoryValue()) }}</strong>
+      <small>Valor total estimado</small>
+
+      <div class="kpi-split">
+        <div>
+          <span>Materiales / insumos</span>
+          <b>{{ money(getPhysicalStockValue()) }}</b>
+        </div>
+        <div>
+          <span>Herramientas / activos</span>
+          <b>{{ money(getAssetsStockValue()) }}</b>
+        </div>
+      </div>
+    </article>
+
+    <article class="kpi-card warning-card">
+      <div class="kpi-title-row">
+        <h3>Ítems críticos</h3>
+        <span class="soft-icon red">!</span>
+      </div>
+      <strong>{{ getCriticalCount() }}</strong>
+      <small>Requieren atención</small>
+
+      <div class="kpi-split">
+        <div>
+          <span>Sin stock</span>
+          <b>{{ getOutOfStockCount() }}</b>
+        </div>
+        <div>
+          <span>Bajo stock</span>
+          <b>{{ getLowStockCount() }}</b>
+        </div>
+      </div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-title-row">
+        <h3>Reservas activas</h3>
+        <span class="soft-icon blue">⛓</span>
+      </div>
+      <strong>{{ getReservedItemsCount() }}</strong>
+      <small>Ítems comprometidos</small>
+
+      <div class="kpi-split single">
+        <div>
+          <span>Cantidad reservada total</span>
+          <b>{{ number(getReservedQuantityTotal(), 2) }}</b>
+        </div>
+      </div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-title-row">
+        <h3>Movimientos del mes</h3>
+        <span class="soft-icon purple">↕</span>
+      </div>
+      <strong>{{ getMovementsThisMonth() }}</strong>
+      <small>Ingresos, consumos y ajustes</small>
+
+      <div class="kpi-split">
+        <div>
+          <span>Ingresos</span>
+          <b>{{ getEntryMovementsThisMonth() }}</b>
+        </div>
+        <div>
+          <span>Consumos</span>
+          <b>{{ getConsumptionMovementsThisMonth() }}</b>
+        </div>
+      </div>
+    </article>
+
+  </section>
+
+  @if (loading) {
     <div class="state-card">
       Cargando inventario...
     </div>
-
   } @else {
 
-    <section class="kpi-grid">
-
-      <article class="kpi-card inventory-state">
-        <h3>Estado del inventario</h3>
-
-        <div class="inventory-state-content">
-          <div class="donut">
-            <div>
-              <strong>{{ materials.length }}</strong>
-              <span>Materiales</span>
-            </div>
-          </div>
-
-          <div class="state-legend">
-            <p><i class="ok"></i> Stock óptimo <b>{{ getActiveMaterialsCount() }}</b></p>
-            <p><i class="low"></i> Stock bajo <b>{{ getLowStockCount() }}</b></p>
-            <p><i class="critical"></i> Sin stock <b>{{ getOutOfStockCount() }}</b></p>
-          </div>
-        </div>
-      </article>
-
-      <article class="kpi-card">
-        <span>Valor del inventario</span>
-        <strong>{{ money(getInventoryValue()) }}</strong>
-        <small>Valor total estimado</small>
-
-        <div class="kpi-split">
-          <div>
-            <span>Materiales</span>
-            <b>{{ money(getInventoryValue()) }}</b>
-          </div>
-          <div>
-            <span>Repuestos</span>
-            <b>{{ money(0) }}</b>
-          </div>
-        </div>
-      </article>
-
-      <article class="kpi-card danger">
-        <span>Materiales críticos</span>
-        <strong>{{ getLowStockCount() + getOutOfStockCount() }}</strong>
-        <small>Requieren atención</small>
-
-        <div class="kpi-split">
-          <div>
-            <span>Sin stock</span>
-            <b>{{ getOutOfStockCount() }}</b>
-          </div>
-          <div>
-            <span>Stock bajo</span>
-            <b>{{ getLowStockCount() }}</b>
-          </div>
-        </div>
-      </article>
-
-      <article class="kpi-card">
-        <span>Órdenes de compra</span>
-        <strong>0</strong>
-        <small>Pendientes de implementar</small>
-
-        <div class="kpi-split">
-          <div>
-            <span>Enviadas</span>
-            <b>0</b>
-          </div>
-          <div>
-            <span>Pendientes</span>
-            <b>0</b>
-          </div>
-        </div>
-      </article>
-
-      <article class="kpi-card">
-        <span>Rotación (30 días)</span>
-        <strong>-</strong>
-        <small>Conectar con consumo mensual</small>
-
-        <div class="kpi-split">
-          <div>
-            <span>Más rotación</span>
-            <b>-</b>
-          </div>
-          <div>
-            <span>Menos rotación</span>
-            <b>-</b>
-          </div>
-        </div>
-      </article>
-
-    </section>
-
+    @if (activeInventoryView === 'stock') {
     <section class="inventory-layout">
 
-      <div class="main-column">
+      <main class="main-column">
 
         <article class="table-card">
-
           <div class="table-header">
-            <h2>Materiales</h2>
+            <div>
+              <h2>Stock / Inventario</h2>
+              <p>Ítems físicos: materiales, insumos, herramientas, repuestos y activos.</p>
+            </div>
 
-            <button type="button" class="export-button">
+            <button type="button" class="secondary-button compact">
               Exportar
             </button>
           </div>
@@ -142,52 +254,56 @@
             <div class="search-box">
               <input
                 type="text"
-                placeholder="Buscar material..."
+                placeholder="Buscar por nombre, SKU, marca, color, ubicación o proveedor..."
                 [(ngModel)]="search"
-                (input)="filterMaterials()"
               />
               <span>⌕</span>
             </div>
 
             <label>
+              <span>Tipo</span>
+              <select [(ngModel)]="filterKind">
+                <option value="all">Todos</option>
+                @for (option of itemKindOptions; track trackOption($index, option)) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+            </label>
+
+            <label>
               <span>Categoría</span>
-              <select
-                [(ngModel)]="filterCategory"
-                (change)="filterMaterials()"
-              >
+              <select [(ngModel)]="filterCategory">
                 <option value="all">Todas</option>
-                <option value="pla">PLA</option>
-                <option value="petg">PETG</option>
-                <option value="abs">ABS</option>
-                <option value="asa">ASA</option>
-                <option value="resin">Resina</option>
+                @for (option of categoryOptions; track trackOption($index, option)) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
               </select>
             </label>
 
             <label>
               <span>Estado</span>
-              <select
-                [(ngModel)]="filterStatus"
-                (change)="filterMaterials()"
-              >
+              <select [(ngModel)]="filterStatus">
                 <option value="all">Todos</option>
-                <option value="ok">Óptimo</option>
-                <option value="low">Bajo</option>
-                <option value="out">Sin stock</option>
+                <option value="available_stock">Óptimo</option>
+                <option value="low_stock">Bajo</option>
+                <option value="out_of_stock">Sin stock</option>
+                <option value="inactive">Inactivo</option>
               </select>
             </label>
           </div>
 
-          <div class="table-wrapper">
+          <div class="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Material</th>
+                  <th>Ítem</th>
                   <th>Tipo</th>
+                  <th>Categoría</th>
+                  <th>Marca</th>
                   <th>Color</th>
-                  <th>Stock actual</th>
-                  <th>Unidad</th>
-                  <th>Stock mínimo</th>
+                  <th>Stock</th>
+                  <th>Reservado</th>
+                  <th>Disponible</th>
                   <th>Estado</th>
                   <th>Ubicación</th>
                   <th>Acciones</th>
@@ -195,67 +311,54 @@
               </thead>
 
               <tbody>
-                @for (material of filteredMaterials; track material.id) {
+                @for (material of filteredMaterials; track trackMaterial($index, material)) {
                   <tr
-                    [class.selected-row]="selectedMaterial?.id === material.id"
+                    [class.selected-row]="selectedMaterial?.id === material.id && detailDrawerOpen"
                     (click)="selectMaterial(material)"
                   >
                     <td>
                       <div class="material-cell">
-                        <div class="material-avatar">
-                          {{ getMaterialInitials(material) }}
-                        </div>
+                        @if (material.image) {
+                          <img class="material-image" [src]="material.image" [alt]="material.name" />
+                        } @else {
+                          <div class="material-avatar" [class.red]="getStockClass(material) === 'out'">
+                            {{ getMaterialInitials(material) }}
+                          </div>
+                        }
 
                         <div>
                           <strong>{{ material.name }}</strong>
-                          <small>{{ material.brand || material.code || 'Sin marca' }}</small>
+                          <small>{{ material.sku || 'Sin SKU' }}</small>
                         </div>
                       </div>
                     </td>
 
-                    <td>{{ material.material_type || material.category || '-' }}</td>
-
+                    <td>{{ getItemKindLabel(material.item_kind) }}</td>
+                    <td>{{ getCategoryLabel(material.category) }}</td>
+                    <td>{{ material.brand || '-' }}</td>
                     <td>
                       <div class="color-cell">
-                        <i></i>
+                        <i
+                          [style.background]="getColorSwatch(material.color)"
+                          [class.light]="isLightColor(material.color)"
+                        ></i>
                         <span>{{ material.color || '-' }}</span>
                       </div>
                     </td>
-
+                    <td>{{ getQuantityLabel(getCurrentQuantity(material), material.unit) }}</td>
+                    <td>{{ getQuantityLabel(getReservedQuantity(material), material.unit) }}</td>
+                    <td>{{ getQuantityLabel(getAvailableQuantity(material), material.unit) }}</td>
                     <td>
-                      <strong>{{ getStock(material) }}</strong>
-                    </td>
-
-                    <td>{{ material.unit || 'g' }}</td>
-
-                    <td>{{ getMinimumStock(material) }}</td>
-
-                    <td>
-                      <span
-                        class="status-badge"
-                        [class]="getStockStatus(material)"
-                      >
+                      <span class="status-badge" [ngClass]="getStockClass(material)">
                         {{ getStockLabel(material) }}
                       </span>
                     </td>
-
-                    <td>{{ material.location || material.warehouse || '-' }}</td>
-
+                    <td>{{ material.location || '-' }}</td>
                     <td>
-                      <div class="table-actions">
-                        <button
-                          type="button"
-                          (click)="selectMaterial(material); $event.stopPropagation()"
-                        >
-                          👁
-                        </button>
-
-                        <button
-                          type="button"
-                          (click)="$event.stopPropagation()"
-                        >
-                          ⋮
-                        </button>
+                      <div class="table-actions" (click)="$event.stopPropagation()">
+                        <button type="button" title="Ver detalle" (click)="selectMaterial(material)">👁</button>
+                        <button type="button" title="Registrar ingreso" (click)="openMovementForm('entry', material)">＋</button>
+                        <button type="button" title="Registrar consumo" (click)="openMovementForm('consumption', material)">−</button>
                       </div>
                     </td>
                   </tr>
@@ -264,150 +367,1674 @@
             </table>
           </div>
 
-          <div class="table-footer">
-            <span>
-              Mostrando {{ filteredMaterials.length }} de {{ materials.length }} materiales
-            </span>
-          </div>
+          @if (filteredMaterials.length === 0) {
+            <div class="empty-state-box">
+              No hay ítems que coincidan con los filtros.
+            </div>
+          }
 
+          <div class="table-footer">
+            Mostrando {{ filteredMaterials.length }} de {{ materials.length }} ítems.
+            <button type="button" class="link-button" (click)="clearFilters()">Limpiar filtros</button>
+          </div>
         </article>
 
-        <section class="bottom-grid">
+        <article class="analysis-card consumption-card wide-card">
+          <div class="analysis-head">
+            <div>
+              <h2>Análisis de consumo</h2>
+              <p>Consumos reales registrados por movimiento. Filtrá por período, tipo, categoría, marca o color.</p>
+            </div>
 
-          <article class="analysis-card">
-            <h2>Consumo de filamento (30 días)</h2>
-            <div class="fake-line-chart"></div>
-            <a>Ver gráfico completo →</a>
-          </article>
+            <strong>{{ number(getConsumptionTotal(), 2) }}</strong>
+          </div>
 
-          <article class="analysis-card">
-            <h2>Materiales más utilizados (30 días)</h2>
+          <div class="analysis-filters">
+            <label>
+              <span>Período</span>
+              <select [(ngModel)]="consumptionPeriodDays">
+                <option value="7">Últimos 7 días</option>
+                <option value="30">Últimos 30 días</option>
+                <option value="90">Últimos 90 días</option>
+                <option value="180">Últimos 180 días</option>
+              </select>
+            </label>
 
-            <div class="donut-row">
-              <div class="small-donut"></div>
-
-              <div class="mini-list">
-                @for (movement of movements.slice(0, 4); track movement.id) {
-                  <div>
-                    <span>{{ movement.movement_type }}</span>
-                    <strong>{{ movement.quantity }}</strong>
-                  </div>
+            <label>
+              <span>Agrupar por</span>
+              <select [(ngModel)]="consumptionGroupBy">
+                @for (option of groupByOptions; track trackOption($index, option)) {
+                  <option [value]="option.value">{{ option.label }}</option>
                 }
+              </select>
+            </label>
+
+            <label>
+              <span>Tipo</span>
+              <select [(ngModel)]="consumptionKind">
+                <option value="all">Todos</option>
+                @for (option of itemKindOptions; track trackOption($index, option)) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+            </label>
+
+            <label>
+              <span>Categoría</span>
+              <select [(ngModel)]="consumptionCategory">
+                <option value="all">Todas</option>
+                @for (option of categoryOptions; track trackOption($index, option)) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+            </label>
+
+            <label>
+              <span>Marca</span>
+              <select [(ngModel)]="consumptionBrand">
+                <option value="all">Todas</option>
+                @for (brand of uniqueBrands; track brand) {
+                  <option [value]="brand">{{ brand }}</option>
+                }
+              </select>
+            </label>
+
+            <label>
+              <span>Color</span>
+              <select [(ngModel)]="consumptionColor">
+                <option value="all">Todos</option>
+                @for (color of uniqueColors; track color) {
+                  <option [value]="color">{{ color }}</option>
+                }
+              </select>
+            </label>
+          </div>
+
+          <div class="consumption-bars">
+            @for (row of getConsumptionRows(); track trackConsumption($index, row)) {
+              <div class="consumption-row">
+                <span>{{ row.label }}</span>
+                <div class="bar" [ngClass]="row.tone">
+                  <i [style.width]="getConsumptionBarWidth(row)"></i>
+                </div>
+                <strong>{{ number(row.quantity, 2) }} {{ row.unit }}</strong>
+                <small>{{ row.percent }}%</small>
               </div>
-            </div>
+            }
 
-            <a>Ver análisis de consumo →</a>
-          </article>
-
-          <article class="analysis-card">
-            <h2>Distribución por ubicación</h2>
-
-            <div class="location-list">
-              <div>
-                <span>Sin ubicación</span>
-                <div><i style="width: 45%"></i></div>
-                <strong>{{ materials.length }}</strong>
+            @if (getConsumptionRows().length === 0) {
+              <div class="empty-state-box inline">
+                No hay consumos para los filtros seleccionados.
               </div>
-            </div>
+            }
+          </div>
+        </article>
 
-            <a>Ver todas las ubicaciones →</a>
-          </article>
-
-        </section>
-
-      </div>
+      </main>
 
       <aside class="side-column">
 
         <article class="side-card">
-          <h2>Próximas reposiciones sugeridas</h2>
+          <div class="side-title-row">
+            <h2>Reposiciones sugeridas</h2>
+            <span>{{ reorderSuggestions.length }}</span>
+          </div>
 
-          @if (reorderSuggestions.length === 0) {
-            <div class="empty-side">
-              Sin sugerencias de reposición.
-            </div>
-          }
-
-          @for (item of reorderSuggestions.slice(0, 4); track item.id) {
-            <div class="reorder-row">
-              <div class="material-avatar red">
-                {{ getMaterialInitials(item) }}
-              </div>
+          @for (item of reorderSuggestions.slice(0, 5); track trackMaterial($index, item)) {
+            <div class="reorder-row" (click)="selectMaterial(item)">
+              @if (item.image) {
+                <img class="mini-image" [src]="item.image" [alt]="item.name" />
+              } @else {
+                <div class="mini-dot" [ngClass]="getStockClass(item)"></div>
+              }
 
               <div>
                 <strong>{{ item.name }}</strong>
-                <small>{{ getStock(item) }} disponibles</small>
-                <small>Sugerido: {{ getMinimumStock(item) }}</small>
+                <small>Disponible: {{ getQuantityLabel(getAvailableQuantity(item), item.unit) }}</small>
+                <small>Sugerido: {{ getQuantityLabel(getSuggestedReorderQuantity(item), item.unit) }}</small>
               </div>
 
-              <span>{{ getStockStatus(item) === 'out' ? '0 días' : 'reponer' }}</span>
+              <b>{{ getStockLabel(item) }}</b>
             </div>
           }
 
-          <a>Ver todas las sugerencias →</a>
-        </article>
-
-        <article class="side-card">
-          <h2>Últimos ingresos</h2>
-
-          @for (movement of movements.slice(0, 5); track movement.id) {
-            <div class="movement-row">
-              <div>
-                <strong>{{ movement.movement_type }}</strong>
-                <small>{{ movement.created_at }}</small>
-              </div>
-
-              <span>{{ movement.quantity }}</span>
-            </div>
+          @if (reorderSuggestions.length === 0) {
+            <p class="empty-text">No hay reposiciones sugeridas.</p>
           }
-
-          <a>Ver todos los ingresos →</a>
         </article>
 
         <article class="side-card">
-          <h2>Consumo por categoría (30 días)</h2>
-
-          <div class="category-consumption">
-
-            <div>
-              <span>PLA</span>
-              <div class="bar"><i style="width: 46%"></i></div>
-              <strong>46%</strong>
-            </div>
-
-            <div>
-              <span>PETG</span>
-              <div class="bar blue"><i style="width: 24%"></i></div>
-              <strong>24%</strong>
-            </div>
-
-            <div>
-              <span>ABS</span>
-              <div class="bar orange"><i style="width: 12%"></i></div>
-              <strong>12%</strong>
-            </div>
-
-            <div>
-              <span>ASA</span>
-              <div class="bar green"><i style="width: 8%"></i></div>
-              <strong>8%</strong>
-            </div>
-
-            <div>
-              <span>Resinas</span>
-              <div class="bar purple"><i style="width: 10%"></i></div>
-              <strong>10%</strong>
-            </div>
-
+          <div class="side-title-row">
+            <h2>Últimos ingresos</h2>
+            <span>{{ getRecentEntries().length }}</span>
           </div>
 
-          <a>Ver reporte completo →</a>
+          @for (movement of getRecentEntries(); track trackMovement($index, movement)) {
+            <div class="movement-row">
+              <div class="movement-icon entry">+</div>
+              <div>
+                <strong>{{ movement.inventory_name || ('Ítem #' + movement.inventory) }}</strong>
+                <small>{{ getMovementSign(movement.movement_type) }} {{ getQuantityLabel(movement.quantity, movement.inventory_unit) }}</small>
+              </div>
+              <time>{{ formatDate(movement.created_at) }}</time>
+            </div>
+          }
+
+          @if (getRecentEntries().length === 0) {
+            <p class="empty-text">No hay ingresos registrados.</p>
+          }
         </article>
 
       </aside>
 
     </section>
+    } @else if (activeInventoryView === 'products') {
+      <section class="catalog-page">
+        <article class="table-card catalog-card">
+          <div class="table-header">
+            <div>
+              <h2>Productos</h2>
+              <p>Catálogo interno de productos, precios, stock terminado y configuración comercial.</p>
+            </div>
+            <button type="button" class="primary-button" (click)="openCreateProduct()">+ Nuevo producto</button>
+          </div>
 
+          <div class="catalog-summary-grid">
+            <article><span>Total</span><strong>{{ products.length }}</strong><small>productos cargados</small></article>
+            <article><span>Activos</span><strong>{{ getActiveProductsCount() }}</strong><small>disponibles internamente</small></article>
+            <article><span>Variantes</span><strong>{{ variants.length }}</strong><small>opciones vinculadas</small></article>
+            <article><span>BOM</span><strong>{{ boms.length }}</strong><small>recetas creadas</small></article>
+          </div>
+
+          <div class="catalog-grid products-grid">
+            @for (product of products; track trackProduct($index, product)) {
+              <article class="catalog-item-card clickable" (click)="selectProduct(product)">
+                <div class="catalog-card-head">
+                  @if (getProductImage(product)) {
+                    <img class="catalog-image" [src]="product.main_image || ''" [alt]="product.display_name || product.name" />
+                  } @else {
+                    <div class="catalog-avatar">{{ getProductInitials(product) }}</div>
+                  }
+
+                  <div>
+                    <strong>{{ product.display_name || product.public_name || product.name }}</strong>
+                    <small>{{ product.sku || 'Sin SKU' }} · {{ product.category || 'Sin categoría' }}</small>
+                  </div>
+                </div>
+
+                <div class="catalog-metrics">
+                  <div><span>Precio base</span><strong>{{ money(product.base_sale_price) }}</strong></div>
+                  <div><span>Costo estimado</span><strong>{{ money(product.estimated_cost) }}</strong></div>
+                  <div><span>Stock</span><strong>{{ number(product.available_stock || product.current_stock, 2) }}</strong></div>
+                  <div><span>Modo</span><strong>{{ getProductModeLabel(product.production_mode) }}</strong></div>
+                </div>
+
+                <div class="catalog-tags">
+                  <span [class.off]="!product.active">{{ product.active ? 'Activo' : 'Inactivo' }}</span>
+                  <span [class.off]="!product.visible_in_ecommerce">{{ product.visible_in_ecommerce ? 'E-commerce' : 'Interno' }}</span>
+                  <span>{{ getVariantsForProduct(product.id).length }} variantes</span>
+                  <span>{{ getBomsForProduct(product.id).length }} BOM</span>
+                </div>
+              </article>
+            }
+
+            @if (products.length === 0) {
+              <div class="empty-state-box inline">Todavía no hay productos cargados.</div>
+            }
+          </div>
+        </article>
+      </section>
+    } @else if (activeInventoryView === 'variants') {
+      <section class="catalog-page">
+        <article class="table-card catalog-card">
+          <div class="table-header">
+            <div>
+              <h2>Variantes</h2>
+              <p>Versiones de productos por color, material, tamaño o presentación.</p>
+            </div>
+            <button type="button" class="primary-button" (click)="openCreateVariant()">+ Nueva variante</button>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Variante</th>
+                  <th>Producto</th>
+                  <th>SKU</th>
+                  <th>Precio</th>
+                  <th>Costo</th>
+                  <th>Peso</th>
+                  <th>Tiempo</th>
+                  <th>Stock</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (variant of variants; track trackVariant($index, variant)) {
+                  <tr (click)="selectVariant(variant)">
+                    <td>
+                      <div class="material-cell">
+                        @if (variant.image) {
+                          <img class="material-image" [src]="variant.image" [alt]="variant.name" />
+                        } @else {
+                          <div class="material-avatar">{{ variant.name.substring(0, 2).toUpperCase() }}</div>
+                        }
+                        <div><strong>{{ variant.name }}</strong><small>{{ variant.notes || 'Sin notas' }}</small></div>
+                      </div>
+                    </td>
+                    <td>{{ variant.product_name || getProductName(variant.product) }}</td>
+                    <td>{{ variant.sku || '-' }}</td>
+                    <td>{{ money(variant.base_sale_price) }}</td>
+                    <td>{{ money(variant.estimated_cost) }}</td>
+                    <td>{{ getQuantityLabel(variant.estimated_weight_g, 'g') }}</td>
+                    <td>{{ variant.estimated_print_time_minutes || 0 }} min</td>
+                    <td>{{ number(variant.available_stock || variant.current_stock, 2) }}</td>
+                    <td><span class="status-badge" [ngClass]="variant.active ? 'ok' : 'inactive'">{{ variant.active ? 'Activa' : 'Inactiva' }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          @if (variants.length === 0) {
+            <div class="empty-state-box inline">Todavía no hay variantes cargadas.</div>
+          }
+        </article>
+      </section>
+    } @else if (activeInventoryView === 'boms') {
+      <section class="catalog-page">
+        <article class="table-card catalog-card">
+          <div class="table-header">
+            <div>
+              <h2>BOM / Recetas</h2>
+              <p>Recetas productivas con producto, variante, tiempos y merma estimada.</p>
+            </div>
+            <button type="button" class="primary-button" (click)="openCreateBom()">+ Nueva BOM</button>
+          </div>
+
+          <div class="catalog-list">
+            @for (bom of boms; track trackBom($index, bom)) {
+              <article class="catalog-list-row clickable" (click)="selectBom(bom)">
+                <div>
+                  <strong>{{ bom.name }}</strong>
+                  <small>{{ bom.product_name || getProductName(bom.product) }} · {{ getBomVariantName(bom) }}</small>
+                </div>
+                <div><span>Versión</span><b>{{ bom.version }}</b></div>
+                <div><span>Impresión</span><b>{{ bom.estimated_print_time_minutes || 0 }} min</b></div>
+                <div><span>Postproceso</span><b>{{ bom.estimated_postprocess_minutes || 0 }} min</b></div>
+                <div><span>Merma</span><b>{{ number(bom.waste_percent, 2) }}%</b></div>
+                <span class="status-badge" [ngClass]="bom.active ? 'ok' : 'inactive'">{{ bom.is_default ? 'Default' : (bom.active ? 'Activa' : 'Inactiva') }}</span>
+              </article>
+            }
+
+            @if (boms.length === 0) {
+              <div class="empty-state-box inline">Todavía no hay BOM / recetas cargadas.</div>
+            }
+          </div>
+        </article>
+      </section>
+    } @else if (activeInventoryView === 'services') {
+      <section class="catalog-page">
+        <article class="table-card catalog-card">
+          <div class="table-header">
+            <div>
+              <h2>Servicios</h2>
+              <p>Servicios cotizables o internos: diseño, modelado, pintura, armado, urgencia y más.</p>
+            </div>
+            <button type="button" class="primary-button" (click)="openCreateService()">+ Nuevo servicio</button>
+          </div>
+
+          <div class="catalog-grid service-grid">
+            @for (service of services; track trackService($index, service)) {
+              <article class="catalog-item-card service-card clickable" (click)="selectService(service)">
+                <div>
+                  <strong>{{ service.name }}</strong>
+                  <small>{{ service.category }} · {{ service.estimated_minutes || 0 }} min estimados</small>
+                </div>
+                <div class="catalog-metrics">
+                  <div><span>Base</span><strong>{{ money(service.base_price) }}</strong></div>
+                  <div><span>Hora</span><strong>{{ money(service.hourly_price) }}</strong></div>
+                  <div><span>Costo interno</span><strong>{{ money(service.internal_cost) }}</strong></div>
+                </div>
+                <div class="catalog-tags">
+                  <span [class.off]="!service.active">{{ service.active ? 'Activo' : 'Inactivo' }}</span>
+                  <span [class.off]="!service.visible_in_quotes">{{ service.visible_in_quotes ? 'Presupuestos' : 'No cotizable' }}</span>
+                  <span [class.off]="!service.visible_in_ecommerce">{{ service.visible_in_ecommerce ? 'E-commerce' : 'Interno' }}</span>
+                </div>
+              </article>
+            }
+
+            @if (services.length === 0) {
+              <div class="empty-state-box inline">Todavía no hay servicios cargados.</div>
+            }
+          </div>
+        </article>
+      </section>
+    } @else if (activeInventoryView === 'suppliers') {
+      <section class="catalog-page">
+        <article class="table-card catalog-card">
+          <div class="table-header">
+            <div>
+              <h2>Proveedores</h2>
+              <p>Contactos, compras, trazabilidad y catálogo de proveedor.</p>
+            </div>
+            <button type="button" class="primary-button" (click)="openCreateSupplier()">+ Nuevo proveedor</button>
+          </div>
+
+          <div class="catalog-grid supplier-grid">
+            @for (supplier of suppliers; track trackSupplier($index, supplier)) {
+              <article class="catalog-item-card supplier-card clickable" (click)="selectSupplier(supplier)">
+                <div>
+                  <strong>{{ supplier.name }}</strong>
+                  <small>{{ supplier.cuit || 'Sin CUIT' }}</small>
+                </div>
+                <div class="catalog-metrics one-column">
+                  <div><span>Contacto</span><strong>{{ supplier.contact_name || '-' }}</strong></div>
+                  <div><span>Teléfono</span><strong>{{ supplier.phone || '-' }}</strong></div>
+                  <div><span>Email</span><strong>{{ supplier.email || '-' }}</strong></div>
+                </div>
+                <div class="catalog-tags">
+                  <span [class.off]="!supplier.active">{{ supplier.active ? 'Activo' : 'Inactivo' }}</span>
+                </div>
+              </article>
+            }
+
+            @if (suppliers.length === 0) {
+              <div class="empty-state-box inline">Todavía no hay proveedores cargados.</div>
+            }
+          </div>
+        </article>
+      </section>
+    } @else if (activeInventoryView === 'movements') {
+      <section class="catalog-page">
+        <article class="table-card catalog-card">
+          <div class="table-header">
+            <div>
+              <h2>Movimientos</h2>
+              <p>Ingresos, consumos, ajustes, pérdidas, préstamos y trazabilidad de stock.</p>
+            </div>
+            <div class="header-actions compact-actions">
+              <button type="button" class="secondary-button" (click)="openMovementForm('entry')">Registrar ingreso</button>
+              <button type="button" class="secondary-button" (click)="openMovementForm('consumption')">Registrar consumo</button>
+              <button type="button" class="secondary-button" (click)="openMovementForm('adjustment')">Ajustar stock</button>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Ítem</th>
+                  <th>Tipo</th>
+                  <th>Cantidad</th>
+                  <th>Costo unidad</th>
+                  <th>Motivo</th>
+                  <th>Usuario</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (movement of getMovementRows(); track trackMovement($index, movement)) {
+                  <tr class="movement-table-row" [ngClass]="getMovementToneClass(movement.movement_type)" (click)="selectMovement(movement)">
+                    <td>{{ formatDate(movement.created_at) }}</td>
+                    <td><strong>{{ movement.inventory_name || ('Ítem #' + movement.inventory) }}</strong><small>{{ movement.inventory_sku || '' }}</small></td>
+                    <td><span class="movement-type-pill" [ngClass]="getMovementToneClass(movement.movement_type)">{{ getMovementTypeLabel(movement.movement_type) }}</span></td>
+                    <td><strong class="movement-amount" [ngClass]="getMovementToneClass(movement.movement_type)">{{ getMovementSign(movement.movement_type) }} {{ getQuantityLabel(movement.quantity, movement.inventory_unit) }}</strong></td>
+                    <td>{{ money(movement.unit_cost_snapshot) }}</td>
+                    <td>{{ movement.reason || movement.notes || '-' }}</td>
+                    <td>{{ movement.created_by_username || '-' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    }
+  }
+
+  @if (detailDrawerOpen && selectedDetailType === 'stock' && selectedMaterial) {
+    <div class="detail-overlay" (click)="closeDetailDrawer()"></div>
+
+    <aside class="inventory-detail-drawer">
+      <header class="drawer-header">
+        <button type="button" class="drawer-back" (click)="closeDetailDrawer()">←</button>
+        <div>
+          <span>Detalle de inventario</span>
+          <h2>{{ selectedMaterial.name }}</h2>
+          <p>{{ selectedMaterial.sku || 'Sin SKU' }}</p>
+        </div>
+        <button type="button" class="icon-button" (click)="closeDetailDrawer()">×</button>
+      </header>
+
+      <section class="drawer-body">
+        <div class="drawer-hero">
+          @if (selectedMaterial.image) {
+            <img class="drawer-image" [src]="selectedMaterial.image" [alt]="selectedMaterial.name" />
+          } @else {
+            <div class="material-avatar huge">
+              {{ getMaterialInitials(selectedMaterial) }}
+            </div>
+          }
+
+          <div class="drawer-stock-summary">
+            <span class="status-badge" [ngClass]="getStockClass(selectedMaterial)">
+              {{ getStockLabel(selectedMaterial) }}
+            </span>
+            <strong>{{ getQuantityLabel(getAvailableQuantity(selectedMaterial), selectedMaterial.unit) }}</strong>
+            <small>disponible de {{ getQuantityLabel(getCurrentQuantity(selectedMaterial), selectedMaterial.unit) }}</small>
+
+            <label class="drawer-image-upload">
+              <input
+                type="file"
+                accept="image/*"
+                [disabled]="updatingSelectedImage"
+                (change)="updateSelectedMaterialImage($event)"
+              />
+              <span>{{ updatingSelectedImage ? 'Subiendo foto...' : (selectedMaterial.image ? 'Cambiar foto' : 'Agregar foto') }}</span>
+            </label>
+          </div>
+        </div>
+
+        <section class="drawer-section">
+          <h3>Información general</h3>
+          <div class="detail-list two-columns">
+            <div><span>Tipo</span><strong>{{ getItemKindLabel(selectedMaterial.item_kind) }}</strong></div>
+            <div><span>Categoría</span><strong>{{ getCategoryLabel(selectedMaterial.category) }}</strong></div>
+            <div><span>Marca</span><strong>{{ selectedMaterial.brand || '-' }}</strong></div>
+            <div><span>Color</span><strong>{{ selectedMaterial.color || '-' }}</strong></div>
+            <div><span>Proveedor</span><strong>{{ selectedMaterial.supplier_ref_name || selectedMaterial.supplier || '-' }}</strong></div>
+            <div><span>Ubicación</span><strong>{{ selectedMaterial.location || '-' }}</strong></div>
+            <div><span>Condición</span><strong>{{ getConditionLabel(selectedMaterial.condition_status) }}</strong></div>
+            <div><span>Reclamo</span><strong>{{ selectedMaterial.claim_status || 'none' }}</strong></div>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <h3>Stock y costos</h3>
+          <div class="stock-metrics-grid">
+            <article><span>Actual</span><strong>{{ getQuantityLabel(getCurrentQuantity(selectedMaterial), selectedMaterial.unit) }}</strong></article>
+            <article><span>Reservado</span><strong>{{ getQuantityLabel(getReservedQuantity(selectedMaterial), selectedMaterial.unit) }}</strong></article>
+            <article><span>Disponible</span><strong>{{ getQuantityLabel(getAvailableQuantity(selectedMaterial), selectedMaterial.unit) }}</strong></article>
+            <article><span>Mínimo</span><strong>{{ getQuantityLabel(getMinimumStock(selectedMaterial), selectedMaterial.unit) }}</strong></article>
+            <article><span>Costo unidad</span><strong>{{ money(getUnitCost(selectedMaterial)) }}</strong></article>
+            <article><span>Valor stock</span><strong>{{ money(getInventoryItemValue(selectedMaterial)) }}</strong></article>
+          </div>
+        </section>
+
+
+        <section class="drawer-section edit-section">
+          <h3>Editar ítem</h3>
+
+          <div class="drawer-form-grid">
+            <label class="wide"><span>Nombre</span><input type="text" [(ngModel)]="itemForm.name" /></label>
+            <label><span>SKU</span><input type="text" [(ngModel)]="itemForm.sku" /></label>
+            <label><span>Número de serie</span><input type="text" [(ngModel)]="itemForm.serial_number" /></label>
+            <label><span>Tipo</span><select [(ngModel)]="itemForm.item_kind">@for (option of itemKindOptions; track trackOption($index, option)) {<option [value]="option.value">{{ option.label }}</option>}</select></label>
+            <label><span>Categoría</span><select [(ngModel)]="itemForm.category" (ngModelChange)="onItemCategoryChange()">@for (option of categoryOptions; track trackOption($index, option)) {<option [value]="option.value">{{ option.label }}</option>}</select></label>
+            <label><span>Unidad</span><select [(ngModel)]="itemForm.unit">@for (option of unitOptions; track trackOption($index, option)) {<option [value]="option.value">{{ option.label }}</option>}</select></label>
+            <label><span>Marca</span><input type="text" [(ngModel)]="itemForm.brand" /></label>
+            <label><span>Color</span><input type="text" [(ngModel)]="itemForm.color" /></label>
+            <label><span>Stock actual</span><input type="number" step="0.01" [(ngModel)]="itemForm.current_quantity" /></label>
+            <label><span>Alerta bajo stock</span><input type="number" step="0.01" [(ngModel)]="itemForm.low_stock_alert" /></label>
+            <label><span>Reposición sugerida</span><input type="number" step="0.01" [(ngModel)]="itemForm.reorder_quantity" /></label>
+            <label><span>Costo reposición</span><input type="number" step="0.01" [(ngModel)]="itemForm.replacement_cost" /></label>
+            <label><span>Proveedor</span><input type="text" [(ngModel)]="itemForm.supplier" /></label>
+            <label><span>Ubicación</span><input type="text" [(ngModel)]="itemForm.location" /></label>
+            <label><span>Condición</span><select [(ngModel)]="itemForm.condition_status">@for (option of conditionOptions; track trackOption($index, option)) {<option [value]="option.value">{{ option.label }}</option>}</select></label>
+            <label class="wide"><span>Notas</span><textarea [(ngModel)]="itemForm.notes"></textarea></label>
+          </div>
+
+          <button type="button" class="primary-button full" [disabled]="savingDetail" (click)="saveSelectedMaterial()">
+            {{ savingDetail ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </section>
+
+        <section class="drawer-section">
+          <h3>Acciones rápidas</h3>
+          <div class="drawer-actions-grid">
+            <button type="button" class="secondary-button" (click)="openMovementForm('entry', selectedMaterial)">Registrar ingreso</button>
+            <button type="button" class="secondary-button" (click)="openMovementForm('consumption', selectedMaterial)">Registrar consumo</button>
+            <button type="button" class="secondary-button" (click)="openMovementForm('adjustment', selectedMaterial)">Ajustar stock</button>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <div class="side-title-row">
+            <h3>Últimos movimientos</h3>
+            <span>{{ getSelectedMovements().length }}</span>
+          </div>
+
+          @for (movement of getSelectedMovements(8); track trackMovement($index, movement)) {
+            <div class="movement-row compact-row">
+              <div class="movement-icon" [ngClass]="movement.movement_type">
+                {{ getMovementSign(movement.movement_type) || '↕' }}
+              </div>
+              <div>
+                <strong>{{ getMovementTypeLabel(movement.movement_type) }}</strong>
+                <small>{{ getQuantityLabel(movement.quantity, movement.inventory_unit) }}</small>
+              </div>
+              <time>{{ formatDate(movement.created_at) }}</time>
+            </div>
+          }
+
+          @if (getSelectedMovements().length === 0) {
+            <p class="empty-text">Sin movimientos para este ítem.</p>
+          }
+        </section>
+
+        <section class="drawer-section">
+          <div class="side-title-row">
+            <h3>Reservas abiertas</h3>
+            <span>{{ getOpenSelectedReservations().length }}</span>
+          </div>
+
+          @if (loadingDetail) {
+            <p class="empty-text">Cargando detalle...</p>
+          } @else {
+            @for (reservation of getOpenSelectedReservations(); track trackReservation($index, reservation)) {
+              <div class="reservation-row">
+                <div>
+                  <strong>{{ getQuantityLabel(reservation.open_quantity || reservation.quantity_reserved, reservation.inventory_unit) }}</strong>
+                  <small>{{ reservation.status }}</small>
+                </div>
+                <time>{{ formatDate(reservation.reserved_at) }}</time>
+              </div>
+            }
+
+            @if (getOpenSelectedReservations().length === 0) {
+              <p class="empty-text">Sin reservas abiertas.</p>
+            }
+          }
+        </section>
+      </section>
+    </aside>
+  }
+
+  @if (detailDrawerOpen && selectedDetailType === 'product' && selectedProduct) {
+    <div class="detail-overlay" (click)="closeDetailDrawer()"></div>
+    <aside class="inventory-detail-drawer wide-drawer">
+      <header class="drawer-header">
+        <button type="button" class="drawer-back" (click)="closeDetailDrawer()">←</button>
+        <div><span>Producto</span><h2>{{ selectedProduct.display_name || selectedProduct.name }}</h2><p>{{ selectedProduct.sku || 'Sin SKU' }}</p></div>
+        <button type="button" class="icon-button" (click)="closeDetailDrawer()">×</button>
+      </header>
+      <section class="drawer-body">
+        <div class="product-drawer-hero">
+          <section class="product-gallery-card">
+            @if (getActiveProductGalleryImage(selectedProduct); as activeImage) {
+              <button
+                type="button"
+                class="gallery-main-button"
+                (click)="openImagePreview(activeImage.url, activeImage.label || selectedProduct.name)"
+              >
+                <img
+                  [src]="activeImage.url"
+                  [alt]="activeImage.label || selectedProduct.name"
+                />
+              </button>
+
+              <div class="gallery-toolbar">
+                <button type="button" (click)="previousProductImage()">‹</button>
+                <span>{{ selectedProductImageIndex + 1 }} / {{ getProductGalleryImages(selectedProduct).length }}</span>
+                <button type="button" (click)="nextProductImage()">›</button>
+              </div>
+
+              <div class="gallery-actions">
+                <button
+                  type="button"
+                  class="small-outline-button"
+                  (click)="openImagePreview(activeImage.url, activeImage.label || selectedProduct.name)"
+                >
+                  Ampliar
+                </button>
+                <button
+                  type="button"
+                  class="small-outline-button"
+                  (click)="downloadImage(activeImage.url, selectedProduct.slug || selectedProduct.name)"
+                >
+                  Descargar
+                </button>
+              </div>
+            } @else {
+              <div class="gallery-empty-main">
+                <div class="material-avatar huge">{{ getProductInitials(selectedProduct) }}</div>
+                <span>Sin imágenes</span>
+              </div>
+            }
+
+            @if (getProductGalleryImages(selectedProduct).length > 1) {
+              <div class="gallery-thumbs">
+                @for (image of getProductGalleryImages(selectedProduct); track image.url + '-' + $index) {
+                  <button
+                    type="button"
+                    [class.active]="selectedProductImageIndex === $index"
+                    (click)="selectProductGalleryImage($index)"
+                  >
+                    <img [src]="image.url" [alt]="image.label" />
+                  </button>
+                }
+              </div>
+            }
+
+            <label class="drawer-image-upload gallery-upload">
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                (change)="onProductGalleryFilesSelected($event)"
+              />
+              <span>＋</span> {{ productGalleryUploading ? 'Subiendo...' : 'Seleccionar imágenes' }}
+            </label>
+
+            @if (getActiveProductGalleryImage(selectedProduct); as activeImageForDelete) {
+              @if (activeImageForDelete.image) {
+                <button
+                  type="button"
+                  class="danger-mini full-width"
+                  [disabled]="productGalleryUploading"
+                  (click)="deleteSelectedProductImage(activeImageForDelete.image)"
+                >
+                  Quitar imagen seleccionada
+                </button>
+              }
+            }
+          </section>
+
+          <section class="drawer-stock-summary product-summary-card">
+            <span class="status-badge" [ngClass]="selectedProduct.active ? 'ok' : 'inactive'">
+              {{ selectedProduct.active ? 'Activo' : 'Inactivo' }}
+            </span>
+            <strong>{{ money(selectedProduct.base_sale_price) }}</strong>
+            <small>{{ getProductModeLabel(selectedProduct.production_mode) }}</small>
+
+            <div class="hero-mini-grid">
+              <div>
+                <span>Stock</span>
+                <b>{{ number(selectedProduct.available_stock || selectedProduct.current_stock, 2) }}</b>
+              </div>
+              <div>
+                <span>Reservado</span>
+                <b>{{ number(selectedProduct.reserved_stock, 2) }}</b>
+              </div>
+              <div>
+                <span>Margen</span>
+                <b>{{ percent(selectedProduct.estimated_margin_percent) }}</b>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="drawer-section edit-section">
+          <h3>Editar producto</h3>
+          <div class="drawer-form-grid">
+            <label class="wide"><span>Nombre interno</span><input type="text" [(ngModel)]="productForm.name" /></label>
+            <label><span>Nombre público</span><input type="text" [(ngModel)]="productForm.public_name" /></label>
+            <label><span>SKU</span><input type="text" [(ngModel)]="productForm.sku" /></label>
+            <label><span>Slug</span><input type="text" [(ngModel)]="productForm.slug" /></label>
+            <label><span>Categoría</span><input type="text" [(ngModel)]="productForm.category" /></label>
+            <label><span>Precio base</span><input type="number" step="0.01" [(ngModel)]="productForm.base_sale_price" /></label>
+            <label><span>Precio e-commerce</span><input type="number" step="0.01" [(ngModel)]="productForm.ecommerce_price" /></label>
+            <label><span>Mayorista</span><input type="number" step="0.01" [(ngModel)]="productForm.wholesale_price" /></label>
+            <label><span>Revendedor</span><input type="number" step="0.01" [(ngModel)]="productForm.reseller_price" /></label>
+            <label><span>Costo estimado</span><input type="number" step="0.01" [(ngModel)]="productForm.estimated_cost" /></label>
+            <label><span>Peso estimado (g)</span><input type="number" step="0.01" [(ngModel)]="productForm.estimated_weight_g" /></label>
+            <label><span>Tiempo impresión (min)</span><input type="number" [(ngModel)]="productForm.estimated_print_time_minutes" /></label>
+            <label><span>Postproceso (min)</span><input type="number" [(ngModel)]="productForm.estimated_postprocess_minutes" /></label>
+            <label><span>Modo producción</span><select [(ngModel)]="productForm.production_mode"><option value="made_to_order">Bajo pedido</option><option value="stock_product">Con stock</option><option value="custom_product">Personalizado</option><option value="external_product">Comprado / revendido</option><option value="digital_file">Archivo digital</option></select></label>
+            <label class="file-upload-field"><span>Imagen principal</span><div class="file-upload-button"><input type="file" accept="image/*" (change)="onProductImageSelected($event)" /><b>Seleccionar imagen</b><small>JPG, PNG o WEBP</small></div></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.active" /><span>Activo</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.visible_in_ecommerce" /><span>Visible e-commerce</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.made_to_order" /><span>Fabricado bajo pedido</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.stock_managed" /><span>Maneja stock</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.requires_design" /><span>Requiere diseño</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.requires_postprocess" /><span>Requiere postproceso</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.requires_assembly" /><span>Requiere armado</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="productForm.requires_painting" /><span>Requiere pintura</span></label>
+            <label class="wide text-field-with-actions">
+              <span>Descripción interna</span>
+              <textarea [(ngModel)]="productForm.internal_description"></textarea>
+              <button
+                type="button"
+                class="copy-button"
+                (click)="copyTextToClipboard(productForm.internal_description, 'Descripción interna')"
+              >
+                <span>📋</span> Copiar
+              </button>
+            </label>
+
+            <label class="wide text-field-with-actions">
+              <span>Descripción pública</span>
+              <textarea [(ngModel)]="productForm.public_description"></textarea>
+              <button
+                type="button"
+                class="copy-button"
+                (click)="copyTextToClipboard(productForm.public_description, 'Descripción pública')"
+              >
+                <span>📋</span> Copiar
+              </button>
+            </label>
+
+            <label class="wide text-field-with-actions">
+              <span>Notas</span>
+              <textarea [(ngModel)]="productForm.notes"></textarea>
+              <button
+                type="button"
+                class="copy-button"
+                (click)="copyTextToClipboard(productForm.notes, 'Notas')"
+              >
+                <span>📋</span> Copiar
+              </button>
+            </label>
+          </div>
+          <button type="button" class="primary-button full" [disabled]="savingDetail" (click)="saveSelectedProduct()">{{ savingDetail ? 'Guardando...' : 'Guardar producto' }}</button>
+        </section>
+
+        <section class="drawer-section"><h3>Relaciones</h3><div class="detail-list two-columns"><div><span>Variantes</span><strong>{{ getVariantsForProduct(selectedProduct.id).length }}</strong></div><div><span>BOM</span><strong>{{ getBomsForProduct(selectedProduct.id).length }}</strong></div><div><span>Stock actual</span><strong>{{ number(selectedProduct.current_stock, 2) }}</strong></div><div><span>Reservado</span><strong>{{ number(selectedProduct.reserved_stock, 2) }}</strong></div></div></section>
+      </section>
+    </aside>
+  }
+
+  @if (detailDrawerOpen && selectedDetailType === 'variant' && selectedVariant) {
+    <div class="detail-overlay" (click)="closeDetailDrawer()"></div>
+
+    <aside class="inventory-detail-drawer wide-drawer">
+      <header class="drawer-header">
+        <button type="button" class="drawer-back" (click)="closeDetailDrawer()">←</button>
+        <div>
+          <span>Variante</span>
+          <h2>{{ selectedVariant.name }}</h2>
+          <p>Producto base: {{ selectedVariant.product_name || getProductName(selectedVariant.product) }}</p>
+        </div>
+        <button type="button" class="icon-button" (click)="closeDetailDrawer()">×</button>
+      </header>
+
+      <section class="drawer-body">
+        <div class="drawer-hero compact-hero">
+          @if (selectedVariant.image) {
+            <img class="drawer-image" [src]="selectedVariant.image" [alt]="selectedVariant.name" />
+          } @else {
+            <div class="material-avatar huge">{{ selectedVariant.name.substring(0, 2).toUpperCase() }}</div>
+          }
+
+          <div class="drawer-stock-summary">
+            <span class="status-badge" [ngClass]="selectedVariant.active ? 'ok' : 'inactive'">
+              {{ selectedVariant.active ? 'Activa' : 'Inactiva' }}
+            </span>
+            <strong>{{ money(selectedVariant.base_sale_price) }}</strong>
+            <small>Stock disponible {{ number(selectedVariant.available_stock || selectedVariant.current_stock, 2) }}</small>
+          </div>
+        </div>
+
+        <section class="drawer-section edit-section">
+          <div class="side-title-row">
+            <h3>Editar variante</h3>
+            <span>Producto derivado</span>
+          </div>
+
+          <div class="drawer-form-grid compact-form">
+            <label class="wide">
+              <span>Producto base</span>
+              <select [(ngModel)]="variantForm.product">
+                @for (product of products; track trackProduct($index, product)) {
+                  <option [ngValue]="product.id">{{ product.display_name || product.name }}</option>
+                }
+              </select>
+            </label>
+
+            <label><span>Nombre de variante</span><input type="text" [(ngModel)]="variantForm.name" /></label>
+            <label><span>SKU</span><input type="text" [(ngModel)]="variantForm.sku" /></label>
+            <label><span>Precio base</span><input type="number" step="0.01" [(ngModel)]="variantForm.base_sale_price" /></label>
+            <label><span>Precio e-commerce</span><input type="number" step="0.01" [(ngModel)]="variantForm.ecommerce_price" /></label>
+            <label><span>Mayorista</span><input type="number" step="0.01" [(ngModel)]="variantForm.wholesale_price" /></label>
+            <label><span>Revendedor</span><input type="number" step="0.01" [(ngModel)]="variantForm.reseller_price" /></label>
+            <label><span>Costo estimado</span><input type="number" step="0.01" [(ngModel)]="variantForm.estimated_cost" /></label>
+            <label><span>Peso estimado (g)</span><input type="number" step="0.01" [(ngModel)]="variantForm.estimated_weight_g" /></label>
+            <label><span>Tiempo impresión (min)</span><input type="number" [(ngModel)]="variantForm.estimated_print_time_minutes" /></label>
+            <label><span>Posición</span><input type="number" [(ngModel)]="variantForm.position" /></label>
+            <label class="file-upload-field"><span>Imagen</span><div class="file-upload-button"><input type="file" accept="image/*" (change)="onVariantImageSelected($event)" /><b>Seleccionar imagen</b><small>Opcional</small></div></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="variantForm.stock_managed" /><span>Maneja stock</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="variantForm.active" /><span>Activa</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="variantForm.visible_in_ecommerce" /><span>Visible e-commerce</span></label>
+            <label class="wide"><span>Notas</span><textarea [(ngModel)]="variantForm.notes"></textarea></label>
+          </div>
+
+          <button type="button" class="primary-button full" [disabled]="savingDetail" (click)="saveSelectedVariant()">
+            {{ savingDetail ? 'Guardando...' : 'Guardar variante' }}
+          </button>
+        </section>
+      </section>
+    </aside>
+  }
+
+  @if (detailDrawerOpen && selectedDetailType === 'bom' && selectedBom) {
+    <div class="detail-overlay" (click)="closeDetailDrawer()"></div>
+
+    <aside class="inventory-detail-drawer wide-drawer bom-drawer">
+      <header class="drawer-header">
+        <button type="button" class="drawer-back" (click)="closeDetailDrawer()">←</button>
+        <div>
+          <span>BOM / Receta productiva</span>
+          <h2>{{ selectedBom.name }}</h2>
+          <p>Producto base: {{ selectedBom.product_name || getProductName(selectedBom.product) }} · {{ getBomVariantName(selectedBom) }}</p>
+        </div>
+        <button type="button" class="icon-button" (click)="closeDetailDrawer()">×</button>
+      </header>
+
+      <section class="drawer-body">
+        <section class="drawer-section recipe-structure-card">
+          <h3>Estructura de la receta</h3>
+          <div class="recipe-flow">
+            <article><span>1</span><strong>Producto base</strong><small>{{ selectedBom.product_name || getProductName(selectedBom.product) }}</small></article>
+            <article><span>2</span><strong>Variante</strong><small>{{ getBomVariantName(selectedBom) }}</small></article>
+            <article><span>3</span><strong>Materiales / insumos</strong><small>{{ selectedBomItems.length }} líneas cargadas</small></article>
+            <article><span>4</span><strong>Procesos / servicios</strong><small>Postproceso, pintura, clases o armado</small></article>
+          </div>
+        </section>
+
+        <section class="drawer-section edit-section">
+          <div class="side-title-row">
+            <h3>Producto y configuración</h3>
+            <span>Cabecera BOM</span>
+          </div>
+
+          <div class="drawer-form-grid compact-form">
+            <label class="wide">
+              <span>Producto base</span>
+              <select [(ngModel)]="bomForm.product">
+                <option [ngValue]="null">Seleccionar producto</option>
+                @for (product of products; track trackProduct($index, product)) {
+                  <option [ngValue]="product.id">{{ product.display_name || product.name }}</option>
+                }
+              </select>
+            </label>
+
+            <label>
+              <span>Variante</span>
+              <select [(ngModel)]="bomForm.variant">
+                <option [ngValue]="null">Sin variante</option>
+                @for (variant of getProductVariantsForForm(bomForm.product); track trackVariant($index, variant)) {
+                  <option [ngValue]="variant.id">{{ variant.name }}</option>
+                }
+              </select>
+            </label>
+
+            <label><span>Nombre de receta</span><input type="text" [(ngModel)]="bomForm.name" /></label>
+            <label><span>Versión</span><input type="text" [(ngModel)]="bomForm.version" /></label>
+            <label><span>Impresión (min)</span><input type="number" [(ngModel)]="bomForm.estimated_print_time_minutes" /></label>
+            <label><span>Postproceso (min)</span><input type="number" [(ngModel)]="bomForm.estimated_postprocess_minutes" /></label>
+            <label><span>Merma general %</span><input type="number" step="0.01" [(ngModel)]="bomForm.waste_percent" /></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="bomForm.is_default" /><span>Receta principal</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="bomForm.active" /><span>Activa</span></label>
+            <label class="wide"><span>Notas de producción</span><textarea [(ngModel)]="bomForm.notes"></textarea></label>
+          </div>
+
+          <button type="button" class="primary-button full" [disabled]="savingDetail" (click)="saveSelectedBom()">
+            {{ savingDetail ? 'Guardando...' : 'Guardar BOM' }}
+          </button>
+        </section>
+
+        <section class="drawer-section">
+          <div class="side-title-row">
+            <h3>Composición: materiales, insumos y procesos</h3>
+            <span>{{ selectedBomItems.length }} líneas</span>
+          </div>
+
+          @if (loadingDetail) {
+            <p class="empty-text">Cargando líneas...</p>
+          } @else {
+            @for (item of selectedBomItems; track item.id) {
+              <div class="bom-line-row rich-bom-line">
+                <div class="bom-line-type">{{ getBomItemTypeLabel(item) }}</div>
+                <div>
+                  <strong>{{ item.inventory_name || item.service_name || item.custom_name }}</strong>
+                  <small>{{ getQuantityLabel(item.quantity, item.unit) }} · Merma {{ number(item.waste_percent, 2) }}% · {{ money(item.estimated_cost) }}</small>
+                </div>
+                <button type="button" class="danger-mini" [disabled]="savingBomItem" (click)="deleteBomItem(item)">Eliminar</button>
+              </div>
+            }
+
+            @if (selectedBomItems.length === 0) {
+              <p class="empty-text">Todavía no hay materiales, insumos ni procesos en esta receta.</p>
+            }
+          }
+        </section>
+
+        <section class="drawer-section edit-section">
+          <div class="side-title-row">
+            <h3>Agregar componente</h3>
+            <span>Material / proceso / manual</span>
+          </div>
+
+          <div class="line-type-selector">
+            <button type="button" [class.active]="bomLineType === 'inventory'" (click)="setBomLineType('inventory')">Material / insumo</button>
+            <button type="button" [class.active]="bomLineType === 'service'" (click)="setBomLineType('service')">Proceso / servicio</button>
+            <button type="button" [class.active]="bomLineType === 'custom'" (click)="setBomLineType('custom')">Manual</button>
+          </div>
+
+          <div class="drawer-form-grid compact-form">
+            @if (bomLineType === 'inventory') {
+              <label class="wide"><span>Material / insumo</span><select [(ngModel)]="bomItemForm.inventory"><option [ngValue]="null">Seleccionar material</option>@for (material of materials; track trackMaterial($index, material)) {<option [ngValue]="material.id">{{ material.name }} · {{ material.sku || 'Sin SKU' }}</option>}</select></label>
+            }
+
+            @if (bomLineType === 'service') {
+              <label class="wide"><span>Proceso / servicio</span><select [(ngModel)]="bomItemForm.service"><option [ngValue]="null">Seleccionar servicio</option>@for (service of services; track trackService($index, service)) {<option [ngValue]="service.id">{{ service.name }} · {{ service.estimated_minutes || 0 }} min</option>}</select></label>
+            }
+
+            @if (bomLineType === 'custom') {
+              <label class="wide"><span>Nombre manual</span><input type="text" [(ngModel)]="bomItemForm.custom_name" placeholder="Ej: inspección visual, lijado fino, clase introductoria..." /></label>
+            }
+
+            <label><span>Cantidad / duración</span><input type="number" step="0.01" [(ngModel)]="bomItemForm.quantity" /></label>
+            <label><span>Unidad</span><select [(ngModel)]="bomItemForm.unit">@for (option of unitOptions; track trackOption($index, option)) {<option [value]="option.value">{{ option.label }}</option>}</select></label>
+            <label><span>Merma %</span><input type="number" step="0.01" [(ngModel)]="bomItemForm.waste_percent" /></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="bomItemForm.required" /><span>Obligatorio</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="bomItemForm.replaceable" /><span>Reemplazable</span></label>
+            <label class="wide"><span>Notas de la línea</span><textarea [(ngModel)]="bomItemForm.notes"></textarea></label>
+          </div>
+
+          <button type="button" class="primary-button full" [disabled]="savingBomItem" (click)="createBomItem()">
+            {{ savingBomItem ? 'Guardando...' : 'Agregar componente a la BOM' }}
+          </button>
+        </section>
+      </section>
+    </aside>
+  }
+
+  @if (detailDrawerOpen && selectedDetailType === 'service' && selectedService) {
+    <div class="detail-overlay" (click)="closeDetailDrawer()"></div>
+
+    <aside class="inventory-detail-drawer wide-drawer">
+      <header class="drawer-header">
+        <button type="button" class="drawer-back" (click)="closeDetailDrawer()">←</button>
+        <div>
+          <span>Servicio / proceso</span>
+          <h2>{{ selectedService.name }}</h2>
+          <p>{{ getServiceCategoryLabel(selectedService.category) }} · {{ selectedService.estimated_minutes || 0 }} min estimados</p>
+        </div>
+        <button type="button" class="icon-button" (click)="closeDetailDrawer()">×</button>
+      </header>
+
+      <section class="drawer-body">
+        <section class="drawer-section service-hero-card">
+          <div class="service-metrics-grid">
+            <article><span>Precio base</span><strong>{{ money(selectedService.base_price) }}</strong></article>
+            <article><span>Precio por hora</span><strong>{{ money(selectedService.hourly_price) }}</strong></article>
+            <article><span>Costo interno</span><strong>{{ money(selectedService.internal_cost) }}</strong></article>
+            <article><span>Tiempo estimado</span><strong>{{ selectedService.estimated_minutes || 0 }} min</strong></article>
+          </div>
+        </section>
+
+        <section class="drawer-section edit-section">
+          <div class="side-title-row">
+            <h3>Editar servicio</h3>
+            <span>Clase, proceso o servicio cotizable</span>
+          </div>
+
+          <div class="drawer-form-grid compact-form">
+            <label class="wide"><span>Nombre del servicio</span><input type="text" [(ngModel)]="serviceForm.name" placeholder="Ej: Clase de impresión 3D, Pintura, Postproceso premium" /></label>
+            <label><span>Categoría</span><select [(ngModel)]="serviceForm.category">@for (option of serviceCategoryOptions; track trackOption($index, option)) {<option [value]="option.value">{{ option.label }}</option>}</select></label>
+            <label><span>Precio base</span><input type="number" step="0.01" [(ngModel)]="serviceForm.base_price" /></label>
+            <label><span>Precio por hora</span><input type="number" step="0.01" [(ngModel)]="serviceForm.hourly_price" /></label>
+            <label><span>Costo interno</span><input type="number" step="0.01" [(ngModel)]="serviceForm.internal_cost" /></label>
+            <label><span>Minutos estimados</span><input type="number" [(ngModel)]="serviceForm.estimated_minutes" /></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="serviceForm.visible_in_quotes" /><span>Visible en presupuestos</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="serviceForm.visible_in_ecommerce" /><span>Visible e-commerce</span></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="serviceForm.active" /><span>Activo</span></label>
+
+            <label class="wide text-field-with-actions">
+              <span>Descripción comercial / alcance</span>
+              <textarea [(ngModel)]="serviceForm.description" placeholder="Qué incluye, qué no incluye, requisitos previos, entregables o temario si es una clase."></textarea>
+              <button type="button" class="copy-button" (click)="copyTextToClipboard(serviceForm.description, 'Descripción del servicio')"><span>📋</span> Copiar</button>
+            </label>
+
+            <label class="wide text-field-with-actions">
+              <span>Notas internas</span>
+              <textarea [(ngModel)]="serviceForm.notes" placeholder="Materiales, proceso, tiempos reales, preparación, herramientas o condiciones internas."></textarea>
+              <button type="button" class="copy-button" (click)="copyTextToClipboard(serviceForm.notes, 'Notas del servicio')"><span>📋</span> Copiar</button>
+            </label>
+          </div>
+
+          <button type="button" class="primary-button full" [disabled]="savingDetail" (click)="saveSelectedService()">
+            {{ savingDetail ? 'Guardando...' : 'Guardar servicio' }}
+          </button>
+        </section>
+      </section>
+    </aside>
+  }
+
+  @if (detailDrawerOpen && selectedDetailType === 'supplier' && selectedSupplier) {
+    <div class="detail-overlay" (click)="closeDetailDrawer()"></div>
+
+    <aside class="inventory-detail-drawer wide-drawer">
+      <header class="drawer-header">
+        <button type="button" class="drawer-back" (click)="closeDetailDrawer()">←</button>
+        <div>
+          <span>Proveedor</span>
+          <h2>{{ selectedSupplier.name }}</h2>
+          <p>{{ selectedSupplier.cuit || 'Sin CUIT' }} · {{ selectedSupplier.active ? 'Activo' : 'Inactivo' }}</p>
+        </div>
+        <button type="button" class="icon-button" (click)="closeDetailDrawer()">×</button>
+      </header>
+
+      <section class="drawer-body">
+        <section class="drawer-section supplier-profile-card">
+          <div class="supplier-contact-grid">
+            <article><span>Contacto</span><strong>{{ selectedSupplier.contact_name || '-' }}</strong></article>
+            <article><span>Teléfono</span><strong>{{ selectedSupplier.phone || '-' }}</strong></article>
+            <article><span>Email</span><strong>{{ selectedSupplier.email || '-' }}</strong></article>
+            <article><span>Dirección</span><strong>{{ selectedSupplier.address || '-' }}</strong></article>
+          </div>
+        </section>
+
+        <section class="drawer-section edit-section">
+          <div class="side-title-row">
+            <h3>Editar proveedor</h3>
+            <span>Datos comerciales y contacto</span>
+          </div>
+
+          <div class="drawer-form-grid compact-form">
+            <label class="wide"><span>Nombre / razón social</span><input type="text" [(ngModel)]="supplierForm.name" /></label>
+            <label><span>CUIT</span><input type="text" [(ngModel)]="supplierForm.cuit" /></label>
+            <label><span>Contacto principal</span><input type="text" [(ngModel)]="supplierForm.contact_name" /></label>
+            <label><span>Teléfono / WhatsApp</span><input type="text" [(ngModel)]="supplierForm.phone" /></label>
+            <label><span>Email comercial</span><input type="email" [(ngModel)]="supplierForm.email" /></label>
+            <label><span>Dirección / retiro</span><input type="text" [(ngModel)]="supplierForm.address" /></label>
+            <label class="checkbox-line"><input type="checkbox" [(ngModel)]="supplierForm.active" /><span>Proveedor activo</span></label>
+            <label class="wide text-field-with-actions"><span>Notas de proveedor</span><textarea [(ngModel)]="supplierForm.notes" placeholder="Condiciones de compra, horarios, medios de pago, calidad, marcas, demoras o descuentos."></textarea><button type="button" class="copy-button" (click)="copyTextToClipboard(supplierForm.notes, 'Notas del proveedor')"><span>📋</span> Copiar</button></label>
+          </div>
+
+          <button type="button" class="primary-button full" [disabled]="savingDetail" (click)="saveSelectedSupplier()">
+            {{ savingDetail ? 'Guardando...' : 'Guardar proveedor' }}
+          </button>
+        </section>
+      </section>
+    </aside>
+  }
+
+  @if (detailDrawerOpen && selectedDetailType === 'movement' && selectedMovement) {
+    <div class="detail-overlay" (click)="closeDetailDrawer()"></div>
+
+    <aside class="inventory-detail-drawer">
+      <header class="drawer-header">
+        <button type="button" class="drawer-back" (click)="closeDetailDrawer()">←</button>
+        <div>
+          <span>Movimiento</span>
+          <h2>{{ getMovementTypeLabel(selectedMovement.movement_type) }}</h2>
+          <p>{{ formatDate(selectedMovement.created_at) }}</p>
+        </div>
+        <button type="button" class="icon-button" (click)="closeDetailDrawer()">×</button>
+      </header>
+
+      <section class="drawer-body">
+        <section class="drawer-section movement-detail-card" [ngClass]="getMovementToneClass(selectedMovement.movement_type)">
+          <span class="movement-type-pill" [ngClass]="getMovementToneClass(selectedMovement.movement_type)">{{ getMovementTypeLabel(selectedMovement.movement_type) }}</span>
+          <strong>{{ getMovementSign(selectedMovement.movement_type) }} {{ getQuantityLabel(selectedMovement.quantity, selectedMovement.inventory_unit) }}</strong>
+          <small>{{ selectedMovement.inventory_name || ('Ítem #' + selectedMovement.inventory) }}</small>
+        </section>
+
+        <section class="drawer-section">
+          <h3>Detalle del movimiento</h3>
+          <div class="detail-list">
+            <div><span>Ítem</span><strong>{{ selectedMovement.inventory_name || ('Ítem #' + selectedMovement.inventory) }}</strong></div>
+            <div><span>SKU</span><strong>{{ selectedMovement.inventory_sku || '-' }}</strong></div>
+            <div><span>Tipo</span><strong>{{ getMovementTypeLabel(selectedMovement.movement_type) }}</strong></div>
+            <div><span>Cantidad</span><strong>{{ getMovementSign(selectedMovement.movement_type) }} {{ getQuantityLabel(selectedMovement.quantity, selectedMovement.inventory_unit) }}</strong></div>
+            <div><span>Costo snapshot</span><strong>{{ money(selectedMovement.unit_cost_snapshot) }}</strong></div>
+            <div><span>Motivo</span><strong>{{ selectedMovement.reason || '-' }}</strong></div>
+            <div><span>Usuario</span><strong>{{ selectedMovement.created_by_username || '-' }}</strong></div>
+            <div><span>Producción</span><strong>{{ selectedMovement.production_job_label || selectedMovement.production_job || '-' }}</strong></div>
+            <div><span>Reserva</span><strong>{{ selectedMovement.reservation || '-' }}</strong></div>
+            <div><span>Notas</span><strong>{{ selectedMovement.notes || '-' }}</strong></div>
+          </div>
+        </section>
+      </section>
+    </aside>
+  }
+
+  @if (activeModal) {
+    <div class="modal-backdrop" (click)="closeModal()"></div>
+
+    <section class="modal-panel">
+      <header class="modal-header">
+        <div>
+          <span>Inventario</span>
+          <h2>{{ getModalTitle() }}</h2>
+        </div>
+
+        <button type="button" class="icon-button" (click)="closeModal()">×</button>
+      </header>
+
+      @if (activeModal === 'item') {
+        <div class="modal-body form-grid">
+          <label class="wide">
+            <span>Nombre *</span>
+            <input type="text" [(ngModel)]="itemForm.name" placeholder="Ej: PLA Blanco, Boquilla 0.4, Caja packaging" />
+          </label>
+
+          <label>
+            <span>SKU</span>
+            <input type="text" [(ngModel)]="itemForm.sku" />
+          </label>
+
+          <label>
+            <span>Número de serie</span>
+            <input type="text" [(ngModel)]="itemForm.serial_number" />
+          </label>
+
+          <label>
+            <span>Tipo *</span>
+            <select [(ngModel)]="itemForm.item_kind">
+              @for (option of itemKindOptions; track trackOption($index, option)) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Categoría *</span>
+            <select [(ngModel)]="itemForm.category" (ngModelChange)="onItemCategoryChange()">
+              @for (option of categoryOptions; track trackOption($index, option)) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Unidad *</span>
+            <select [(ngModel)]="itemForm.unit">
+              @for (option of unitOptions; track trackOption($index, option)) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Marca</span>
+            <input type="text" [(ngModel)]="itemForm.brand" />
+          </label>
+
+          <label>
+            <span>Color</span>
+            <input type="text" [(ngModel)]="itemForm.color" />
+          </label>
+
+          <label>
+            <span>Stock inicial</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="itemForm.initial_quantity" />
+          </label>
+
+          <label>
+            <span>Stock actual</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="itemForm.current_quantity" />
+          </label>
+
+          <label>
+            <span>Alerta bajo stock</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="itemForm.low_stock_alert" />
+          </label>
+
+          <label>
+            <span>Reposición sugerida</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="itemForm.reorder_quantity" />
+          </label>
+
+          <label>
+            <span>Costo compra</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="itemForm.purchase_cost" />
+          </label>
+
+          <label>
+            <span>Costo reposición</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="itemForm.replacement_cost" />
+          </label>
+
+          <label>
+            <span>Proveedor texto</span>
+            <input type="text" [(ngModel)]="itemForm.supplier" />
+          </label>
+
+          <label>
+            <span>Ubicación</span>
+            <input type="text" [(ngModel)]="itemForm.location" placeholder="Ej: Estante A1" />
+          </label>
+
+          <label>
+            <span>Condición</span>
+            <select [(ngModel)]="itemForm.condition_status">
+              @for (option of conditionOptions; track trackOption($index, option)) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Imagen</span>
+            <input type="file" accept="image/*" (change)="onItemImageSelected($event)" />
+            @if (itemForm.image) {
+              <small>{{ $any(itemForm.image)?.name || itemForm.image }}</small>
+            }
+          </label>
+
+          <label class="wide">
+            <span>Notas</span>
+            <textarea [(ngModel)]="itemForm.notes" placeholder="Observaciones internas, proveedor, lote, compatibilidad..."></textarea>
+          </label>
+        </div>
+
+        <footer class="modal-actions">
+          <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="primary-button" [disabled]="saving" (click)="createMaterial()">
+            {{ saving ? 'Guardando...' : 'Crear ítem' }}
+          </button>
+        </footer>
+      } @else if (activeModal === 'product') {
+        <div class="modal-body form-grid">
+          <label class="wide">
+            <span>Nombre interno *</span>
+            <input type="text" [(ngModel)]="productForm.name" placeholder="Ej: Soporte celular personalizado" />
+          </label>
+
+          <label>
+            <span>Nombre público</span>
+            <input type="text" [(ngModel)]="productForm.public_name" />
+          </label>
+
+          <label>
+            <span>SKU</span>
+            <input type="text" [(ngModel)]="productForm.sku" />
+          </label>
+
+          <label>
+            <span>Categoría</span>
+            <input type="text" [(ngModel)]="productForm.category" placeholder="Ej: Soportes, merchandising" />
+          </label>
+
+          <label>
+            <span>Precio base</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="productForm.base_sale_price" />
+          </label>
+
+          <label>
+            <span>Costo estimado</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="productForm.estimated_cost" />
+          </label>
+
+          <label>
+            <span>Peso estimado (g)</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="productForm.estimated_weight_g" />
+          </label>
+
+          <label>
+            <span>Tiempo impresión (min)</span>
+            <input type="number" min="0" [(ngModel)]="productForm.estimated_print_time_minutes" />
+          </label>
+
+          <label>
+            <span>Modo producción</span>
+            <select [(ngModel)]="productForm.production_mode">
+              <option value="made_to_order">Bajo pedido</option>
+              <option value="stock_product">Producto con stock</option>
+              <option value="custom_product">Personalizado</option>
+              <option value="external_product">Comprado / revendido</option>
+              <option value="digital_file">Archivo digital</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Imagen principal</span>
+            <input type="file" accept="image/*" (change)="onProductImageSelected($event)" />
+            @if (productForm.main_image) {
+              <small>{{ $any(productForm.main_image)?.name || productForm.main_image }}</small>
+            }
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="productForm.made_to_order" />
+            <span>Fabricado bajo pedido</span>
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="productForm.stock_managed" />
+            <span>Maneja stock terminado</span>
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="productForm.requires_design" />
+            <span>Requiere diseño</span>
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="productForm.requires_postprocess" />
+            <span>Requiere postproceso</span>
+          </label>
+
+          <label class="wide">
+            <span>Descripción interna</span>
+            <textarea [(ngModel)]="productForm.internal_description"></textarea>
+          </label>
+
+          <label class="wide">
+            <span>Notas</span>
+            <textarea [(ngModel)]="productForm.notes"></textarea>
+          </label>
+        </div>
+
+        <footer class="modal-actions">
+          <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="primary-button" [disabled]="saving" (click)="createProduct()">
+            {{ saving ? 'Guardando...' : 'Crear producto' }}
+          </button>
+        </footer>
+      } @else if (activeModal === 'variant') {
+        <div class="modal-body form-grid">
+          <label class="wide">
+            <span>Producto base *</span>
+            <select [(ngModel)]="variantForm.product">
+              <option [ngValue]="null">Seleccionar producto</option>
+              @for (product of products; track trackProduct($index, product)) {
+                <option [ngValue]="product.id">{{ product.display_name || product.name }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Nombre variante *</span>
+            <input type="text" [(ngModel)]="variantForm.name" placeholder="Ej: Blanco PLA" />
+          </label>
+
+          <label>
+            <span>SKU</span>
+            <input type="text" [(ngModel)]="variantForm.sku" />
+          </label>
+
+          <label>
+            <span>Precio base</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="variantForm.base_sale_price" />
+          </label>
+
+          <label>
+            <span>Costo estimado</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="variantForm.estimated_cost" />
+          </label>
+
+          <label>
+            <span>Peso estimado (g)</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="variantForm.estimated_weight_g" />
+          </label>
+
+          <label>
+            <span>Tiempo impresión (min)</span>
+            <input type="number" min="0" [(ngModel)]="variantForm.estimated_print_time_minutes" />
+          </label>
+
+          <label>
+            <span>Imagen variante</span>
+            <input type="file" accept="image/*" (change)="onVariantImageSelected($event)" />
+            @if (variantForm.image) {
+              <small>{{ $any(variantForm.image)?.name || variantForm.image }}</small>
+            }
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="variantForm.stock_managed" />
+            <span>Maneja stock</span>
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="variantForm.active" />
+            <span>Activa</span>
+          </label>
+
+          <label class="wide">
+            <span>Notas</span>
+            <textarea [(ngModel)]="variantForm.notes"></textarea>
+          </label>
+        </div>
+
+        <footer class="modal-actions">
+          <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="primary-button" [disabled]="saving" (click)="createVariant()">
+            {{ saving ? 'Guardando...' : 'Crear variante' }}
+          </button>
+        </footer>
+      } @else if (activeModal === 'bom') {
+        <div class="modal-body form-grid">
+          <label class="wide">
+            <span>Producto base *</span>
+            <select [(ngModel)]="bomForm.product">
+              <option [ngValue]="null">Seleccionar producto</option>
+              @for (product of products; track trackProduct($index, product)) {
+                <option [ngValue]="product.id">{{ product.display_name || product.name }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Variante</span>
+            <select [(ngModel)]="bomForm.variant">
+              <option [ngValue]="null">Sin variante</option>
+              @for (variant of getProductVariantsForForm(bomForm.product); track trackVariant($index, variant)) {
+                <option [ngValue]="variant.id">{{ variant.name }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Nombre receta *</span>
+            <input type="text" [(ngModel)]="bomForm.name" />
+          </label>
+
+          <label>
+            <span>Versión</span>
+            <input type="text" [(ngModel)]="bomForm.version" />
+          </label>
+
+          <label>
+            <span>Tiempo impresión (min)</span>
+            <input type="number" min="0" [(ngModel)]="bomForm.estimated_print_time_minutes" />
+          </label>
+
+          <label>
+            <span>Postproceso (min)</span>
+            <input type="number" min="0" [(ngModel)]="bomForm.estimated_postprocess_minutes" />
+          </label>
+
+          <label>
+            <span>Merma %</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="bomForm.waste_percent" />
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="bomForm.is_default" />
+            <span>Receta principal</span>
+          </label>
+
+          <label class="wide">
+            <span>Notas</span>
+            <textarea [(ngModel)]="bomForm.notes" placeholder="Definí el producto base y luego agregá materiales, insumos, servicios y procesos desde el drawer de la receta."></textarea>
+          </label>
+        </div>
+
+        <footer class="modal-actions">
+          <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="primary-button" [disabled]="saving" (click)="createBom()">
+            {{ saving ? 'Guardando...' : 'Crear BOM' }}
+          </button>
+        </footer>
+      } @else if (activeModal === 'service') {
+        <div class="modal-body form-grid">
+          <label class="wide">
+            <span>Nombre *</span>
+            <input type="text" [(ngModel)]="serviceForm.name" placeholder="Ej: Modelado 3D, Postproceso, Pintura" />
+          </label>
+
+          <label>
+            <span>Categoría</span>
+            <select [(ngModel)]="serviceForm.category">
+              @for (option of serviceCategoryOptions; track trackOption($index, option)) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>Precio base</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="serviceForm.base_price" />
+          </label>
+
+          <label>
+            <span>Precio hora</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="serviceForm.hourly_price" />
+          </label>
+
+          <label>
+            <span>Costo interno</span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="serviceForm.internal_cost" />
+          </label>
+
+          <label>
+            <span>Minutos estimados</span>
+            <input type="number" min="0" [(ngModel)]="serviceForm.estimated_minutes" />
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="serviceForm.visible_in_quotes" />
+            <span>Visible en presupuestos</span>
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" [(ngModel)]="serviceForm.active" />
+            <span>Activo</span>
+          </label>
+
+          <label class="wide">
+            <span>Descripción</span>
+            <textarea [(ngModel)]="serviceForm.description"></textarea>
+          </label>
+        </div>
+
+        <footer class="modal-actions">
+          <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="primary-button" [disabled]="saving" (click)="createService()">
+            {{ saving ? 'Guardando...' : 'Crear servicio' }}
+          </button>
+        </footer>
+      } @else if (activeModal === 'supplier') {
+        <div class="modal-body form-grid">
+          <label class="wide">
+            <span>Nombre *</span>
+            <input type="text" [(ngModel)]="supplierForm.name" placeholder="Ej: Printalot, Filamentos Córdoba" />
+          </label>
+
+          <label>
+            <span>CUIT</span>
+            <input type="text" [(ngModel)]="supplierForm.cuit" />
+          </label>
+
+          <label>
+            <span>Contacto</span>
+            <input type="text" [(ngModel)]="supplierForm.contact_name" />
+          </label>
+
+          <label>
+            <span>Teléfono</span>
+            <input type="text" [(ngModel)]="supplierForm.phone" />
+          </label>
+
+          <label>
+            <span>Email</span>
+            <input type="email" [(ngModel)]="supplierForm.email" />
+          </label>
+
+          <label>
+            <span>Dirección</span>
+            <input type="text" [(ngModel)]="supplierForm.address" />
+          </label>
+
+          <label class="wide">
+            <span>Notas</span>
+            <textarea [(ngModel)]="supplierForm.notes"></textarea>
+          </label>
+        </div>
+
+        <footer class="modal-actions">
+          <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="primary-button" [disabled]="saving" (click)="createSupplier()">
+            {{ saving ? 'Guardando...' : 'Crear proveedor' }}
+          </button>
+        </footer>
+      } @else {
+        <div class="modal-body form-grid">
+          <label class="wide">
+            <span>Ítem *</span>
+            <select [(ngModel)]="movementForm.inventory">
+              <option [ngValue]="null">Seleccionar ítem</option>
+              @for (material of materials; track trackMaterial($index, material)) {
+                <option [ngValue]="material.id">
+                  {{ material.name }} · {{ getQuantityLabel(getAvailableQuantity(material), material.unit) }} disponibles
+                </option>
+              }
+            </select>
+          </label>
+
+          <label>
+            <span>
+              @if (activeModal === 'adjustment') {
+                Nuevo stock real
+              } @else {
+                Cantidad
+              }
+            </span>
+            <input type="number" min="0" step="0.01" [(ngModel)]="movementForm.quantity" />
+          </label>
+
+          <label>
+            <span>Motivo</span>
+            <input type="text" [(ngModel)]="movementForm.reason" />
+          </label>
+
+          <label class="wide">
+            <span>Notas</span>
+            <textarea [(ngModel)]="movementForm.notes"></textarea>
+          </label>
+        </div>
+
+        <footer class="modal-actions">
+          <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="primary-button" [disabled]="saving" (click)="saveMovement()">
+            {{ saving ? 'Guardando...' : 'Guardar movimiento' }}
+          </button>
+        </footer>
+      }
+    </section>
+  }
+
+
+  @if (imagePreviewOpen) {
+    <div class="image-preview-overlay" (click)="closeImagePreview()">
+      <aside class="image-preview-dialog" (click)="$event.stopPropagation()">
+        <header>
+          <div>
+            <span>Vista ampliada</span>
+            <h2>{{ previewImageLabel }}</h2>
+          </div>
+          <button type="button" class="icon-button" (click)="closeImagePreview()">×</button>
+        </header>
+
+        <img [src]="previewImageUrl" [alt]="previewImageLabel" />
+
+        <footer>
+          <button type="button" class="secondary-button" (click)="downloadImage(previewImageUrl, previewImageLabel)">
+            Descargar imagen
+          </button>
+          <button type="button" class="primary-button" (click)="closeImagePreview()">
+            Cerrar
+          </button>
+        </footer>
+      </aside>
+    </div>
   }
 
 </section>

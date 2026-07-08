@@ -2156,3 +2156,115 @@
   font-size: 12px;
   font-weight: 800;
 }
+/* ========================= */
+/* PLANNING MATERIAL PICKER */
+/* ========================= */
+
+.planning-material-list {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #e8edf7;
+  border-radius: 16px;
+  background: #fbfcff;
+}
+
+.planning-material-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+
+  strong {
+    display: block;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 950;
+  }
+
+  small {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.35;
+  }
+}
+
+.planning-material-options {
+  display: grid;
+  gap: 8px;
+  max-height: 230px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.planning-material-option {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 11px 12px;
+  border: 1px solid #e8edf7;
+  border-radius: 14px;
+  background: #ffffff;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.18s ease;
+
+  &:hover:not(:disabled) {
+    border-color: #c4b5fd;
+    background: #f5f3ff;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  &.selected {
+    border-color: #7c3aed;
+    background: #f5f3ff;
+    box-shadow: 0 12px 22px rgba(91, 33, 230, 0.1);
+  }
+
+  &.material-ok .material-dot {
+    background: #16a34a;
+    border-color: #16a34a;
+  }
+
+  &.material-missing .material-dot {
+    background: #dc2626;
+    border-color: #dc2626;
+  }
+
+  strong {
+    display: block;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 950;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    margin-top: 4px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+}
+
+.material-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+}

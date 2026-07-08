@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'orders',
     'filesmanager',
     'printers',
+    "configuration",
     "employees",
     'dashboard',
     "costs",

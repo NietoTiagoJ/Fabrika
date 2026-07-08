@@ -1,5 +1,10 @@
 @if (loading) {
   <p class="loading">Cargando cliente...</p>
+} @else if (error) {
+  <div class="client-profile-page">
+    <div class="alert error-alert">{{ error }}</div>
+    <a class="btn secondary fit" routerLink="/clients">Volver a clientes</a>
+  </div>
 } @else if (client) {
 
 <div class="client-profile-page">
@@ -13,27 +18,28 @@
       </div>
 
       <div class="title-row">
-        <h1>{{ clientName() }}</h1>
+        <div class="avatar">{{ initials() }}</div>
+        <div>
+          <h1>{{ clientName() }}</h1>
+          <p>
+            Cliente desde {{ date(client.created_at) }} · ID: CLI-{{ client.id }} ·
+            {{ entityTypeLabel(client.entity_type) }}
+          </p>
+        </div>
 
         <span class="status-badge" [class.inactive]="!client.active">
           {{ client.active ? 'Cliente activo' : 'Cliente inactivo' }}
         </span>
-
-        <span class="star">☆</span>
       </div>
-
-      <p>
-        Cliente desde {{ date(client.created_at) }} · ID: CLI-{{ client.id }}
-      </p>
     </div>
 
     <div class="header-actions">
-      <button class="btn secondary" type="button" (click)="editMode = !editMode">
+      <button class="btn secondary" type="button" (click)="startEdit()">
         ✎ Editar
       </button>
 
-      <button class="btn secondary" type="button">
-        Más acciones⌄
+      <button class="btn secondary" type="button" (click)="toggleClientStatus()">
+        {{ client.active ? 'Desactivar' : 'Activar' }}
       </button>
 
       <a class="btn primary" routerLink="/quotes">
@@ -46,32 +52,22 @@
 
     <div class="main-summary-card">
       <div class="client-identity">
-        <div class="avatar">{{ initials() }}</div>
+        <div class="avatar large">{{ initials() }}</div>
 
         <div class="contact-lines">
-          <p>
-            <span>♙</span>
-            <strong>{{ client.full_name_display || '-' }}</strong>
-          </p>
-
+          <strong>{{ client.full_name_display || clientName() }}</strong>
           <small>Contacto principal</small>
 
-          <p>
-            <span>✉</span>
-            {{ client.email || '-' }}
-          </p>
+          <p>✉ {{ client.email || primaryContact()?.email || '-' }}</p>
+          <p>☎ {{ client.phone || primaryContact()?.phone || primaryContact()?.whatsapp || '-' }}</p>
+          <p>⌖ {{ client.address || '-' }}</p>
+          <p>{{ client.city || '-' }}, {{ client.province || '-' }}</p>
 
-          <p>
-            <span>☎</span>
-            {{ client.phone || '-' }}
-          </p>
-
-          <p>
-            <span>⌖</span>
-            {{ client.city || '-' }}, {{ client.province || '-' }}
-          </p>
-
-          <a class="maps-link">Ver en Google Maps</a>
+          @if (client.address || client.city || client.province) {
+            <a class="maps-link" [href]="mapsUrl()" target="_blank" rel="noopener">
+              Ver en Google Maps ↗
+            </a>
+          }
         </div>
       </div>
 
@@ -79,153 +75,210 @@
         <div class="icon purple">💰</div>
         <small>Facturación total</small>
         <strong>{{ money(client.summary.total_billed) }}</strong>
-        <span>Total histórico</span>
+        <span>Cobrado: {{ money(client.summary.total_paid) }}</span>
       </div>
 
       <div class="summary-metric">
-        <div class="icon blue">💼</div>
-        <small>Pedidos totales</small>
+        <div class="icon blue">🧾</div>
+        <small>Pedidos</small>
         <strong>{{ client.summary.total_orders }}</strong>
-        <span>{{ client.summary.active_orders }} activos</span>
+        <span>{{ client.summary.active_orders }} activos · {{ client.summary.delivered_orders }} entregados</span>
       </div>
 
       <div class="summary-metric">
         <div class="icon green">📋</div>
         <small>Presupuestos</small>
         <strong>{{ client.summary.total_quotes }}</strong>
-        <span>{{ client.summary.conversion_rate }}% conversión</span>
+        <span>{{ percent(client.summary.conversion_rate) }} conversión</span>
       </div>
 
       <div class="summary-metric">
-        <div class="icon orange">🔥</div>
-        <small>Deuda actual</small>
-        <strong>{{ money(client.summary.total_pending) }}</strong>
-        <span class="danger-text">Pendiente: {{ money(client.summary.total_pending) }}</span>
+        <div class="icon orange">⚠</div>
+        <small>Saldo pendiente</small>
+        <strong [class.danger-text]="isPositive(client.summary.total_pending)">
+          {{ money(client.summary.total_pending) }}
+        </strong>
+        <span [class.danger-text]="(client.summary.overdue_orders || 0) > 0">
+          {{ client.summary.overdue_orders || 0 }} pedidos vencidos
+        </span>
       </div>
     </div>
 
     <aside class="account-card">
       <div class="card-head">
         <h3>Estado de cuenta</h3>
-        <a>Ver detalle</a>
+        <button class="mini-btn" type="button" (click)="setTab('account')">Ver detalle</button>
       </div>
 
       <div class="account-row">
-        <span>Saldo actual</span>
-        <strong>{{ money(client.summary.total_pending) }}</strong>
+        <span>Facturado</span>
+        <strong>{{ money(client.summary.total_billed) }}</strong>
+      </div>
+
+      <div class="account-row success">
+        <span>Cobrado</span>
+        <strong>{{ money(client.summary.total_paid) }}</strong>
       </div>
 
       <div class="account-row danger">
-        <span>Vencido</span>
-        <strong>{{ money(0) }}</strong>
-      </div>
-
-      <div class="account-row">
-        <span>Por vencer</span>
+        <span>Pendiente</span>
         <strong>{{ money(client.summary.total_pending) }}</strong>
       </div>
 
       <hr />
 
       <div class="account-row">
-        <span>Límite de crédito</span>
-        <strong>{{ money(0) }}</strong>
+        <span>Ganancia real</span>
+        <strong>{{ money(client.summary.total_real_profit) }}</strong>
       </div>
 
-      <div class="account-row success">
-        <span>Disponible</span>
-        <strong>{{ money(0) }}</strong>
+      <div class="account-row">
+        <span>Última compra</span>
+        <strong>{{ date(client.summary.last_order_date) }}</strong>
       </div>
     </aside>
 
   </section>
 
   <nav class="tabs">
-    <button class="active">▣ Resumen</button>
-    <button>▣ Pedidos</button>
-    <button>▣ Presupuestos</button>
-    <button>▣ Facturación</button>
-    <button>▣ Pagos</button>
-    <button>▣ Archivos</button>
-    <button>▣ Notas</button>
-    <button>▣ Actividad</button>
+    <button [class.active]="activeTab === 'summary'" type="button" (click)="setTab('summary')">Resumen</button>
+    <button [class.active]="activeTab === 'orders'" type="button" (click)="setTab('orders')">Pedidos</button>
+    <button [class.active]="activeTab === 'quotes'" type="button" (click)="setTab('quotes')">Presupuestos</button>
+    <button [class.active]="activeTab === 'account'" type="button" (click)="setTab('account')">Cuenta</button>
+    <button [class.active]="activeTab === 'contacts'" type="button" (click)="setTab('contacts')">Contactos</button>
+    <button [class.active]="activeTab === 'notes'" type="button" (click)="setTab('notes')">Notas</button>
+    <button [class.active]="activeTab === 'activity'" type="button" (click)="setTab('activity')">Actividad</button>
   </nav>
 
   @if (editMode) {
     <form class="edit-card" (ngSubmit)="saveChanges()">
       <div class="card-head">
-        <h3>Editar cliente</h3>
+        <div>
+          <h3>Editar cliente</h3>
+          <p>Estos datos impactan en presupuestos, pedidos y ficha comercial.</p>
+        </div>
       </div>
 
+      @if (formError) {
+        <div class="alert error-alert">{{ formError }}</div>
+      }
+
       <div class="edit-grid">
-        <label>Nombre
-          <input name="first_name" [(ngModel)]="formClient.first_name" />
-        </label>
-
-        <label>Apellido
-          <input name="last_name" [(ngModel)]="formClient.last_name" />
-        </label>
-
-        <label>Empresa
-          <input name="business_name" [(ngModel)]="formClient.business_name" />
-        </label>
-
-        <label>DNI / CUIT
-          <input name="dni_cuit" [(ngModel)]="formClient.dni_cuit" />
-        </label>
-
-        <label>Email
-          <input name="email" [(ngModel)]="formClient.email" />
-        </label>
-
-        <label>Teléfono
-          <input name="phone" [(ngModel)]="formClient.phone" />
-        </label>
-
-        <label>Instagram
-          <input name="instagram" [(ngModel)]="formClient.instagram" />
-        </label>
-
-        <label>Dirección
-          <input name="address" [(ngModel)]="formClient.address" />
-        </label>
-
-        <label>Ciudad
-          <input name="city" [(ngModel)]="formClient.city" />
-        </label>
-
-        <label>Provincia
-          <input name="province" [(ngModel)]="formClient.province" />
-        </label>
-
-        <label>Tipo de cliente
-          <select name="client_type" [(ngModel)]="formClient.client_type">
-            <option value="cash">Contado</option>
-            <option value="account">Cuenta corriente</option>
-            <option value="consignment">Consignación</option>
-            <option value="reseller">Revendedor</option>
+        <label>
+          Persona / Empresa
+          <select name="entity_type" [(ngModel)]="formClient.entity_type" (ngModelChange)="onEntityTypeChange()">
+            <option value="person">Persona</option>
+            <option value="company">Empresa</option>
           </select>
         </label>
 
-        <label class="checkbox">
+        <label>
+          Documento
+          <select name="document_type" [(ngModel)]="formClient.document_type" (ngModelChange)="onDocumentTypeChange()">
+            <option value="dni">DNI</option>
+            <option value="cuit">CUIT</option>
+          </select>
+        </label>
+
+        <label>
+          DNI / CUIT
+          <input name="dni_cuit" [(ngModel)]="formClient.dni_cuit" />
+        </label>
+
+        @if (formClient.entity_type === 'person') {
+          <label>
+            Nombre
+            <input name="first_name" [(ngModel)]="formClient.first_name" />
+          </label>
+
+          <label>
+            Apellido
+            <input name="last_name" [(ngModel)]="formClient.last_name" />
+          </label>
+
+          <label>
+            Empresa / nombre comercial
+            <input name="business_name_person" [(ngModel)]="formClient.business_name" />
+          </label>
+        }
+
+        @if (formClient.entity_type === 'company') {
+          <label class="wide">
+            Razón social
+            <input name="business_name_company" [(ngModel)]="formClient.business_name" />
+          </label>
+        }
+
+        <label>
+          Email
+          <input name="email" type="email" [(ngModel)]="formClient.email" />
+        </label>
+
+        <label>
+          Teléfono
+          <input name="phone" [(ngModel)]="formClient.phone" />
+        </label>
+
+        <label>
+          Instagram
+          <input name="instagram" [(ngModel)]="formClient.instagram" />
+        </label>
+
+        <label>
+          Dirección
+          <input name="address" [(ngModel)]="formClient.address" />
+        </label>
+
+        <label>
+          Ciudad
+          <input name="city" [(ngModel)]="formClient.city" />
+        </label>
+
+        <label>
+          Provincia
+          <input name="province" [(ngModel)]="formClient.province" />
+        </label>
+
+        <label>
+          Tipo de cliente
+          <select name="client_type" [(ngModel)]="formClient.client_type">
+            <option value="final_consumer">Consumidor final</option>
+            <option value="reseller">Revendedor</option>
+            <option value="business">Empresa</option>
+          </select>
+        </label>
+
+        <label>
+          Condición por defecto
+          <select name="default_sale_type" [(ngModel)]="formClient.default_sale_type">
+            <option value="cash">Contado</option>
+            <option value="deposit">Seña + saldo</option>
+            <option value="account">Cuenta corriente</option>
+            <option value="consignment">Consignación</option>
+          </select>
+        </label>
+
+        <label>
+          Lista de precios
+          <select name="price_list_type" [(ngModel)]="formClient.price_list_type">
+            <option value="general">Lista general</option>
+            <option value="reseller">Revendedor</option>
+            <option value="wholesale">Mayorista</option>
+          </select>
+        </label>
+
+        <label class="checkbox-line">
           <input type="checkbox" name="active" [(ngModel)]="formClient.active" />
           Cliente activo
         </label>
       </div>
 
-      <textarea
-        name="notes"
-        placeholder="Notas internas"
-        [(ngModel)]="formClient.notes">
-      </textarea>
+      <textarea name="notes" placeholder="Notas internas" [(ngModel)]="formClient.notes"></textarea>
 
       <div class="form-actions">
-        <button class="btn secondary" type="button" (click)="editMode = false">
-          Cancelar
-        </button>
-
-        <button class="btn primary" type="submit">
-          Guardar cliente
+        <button class="btn secondary" type="button" (click)="cancelEdit()">Cancelar</button>
+        <button class="btn primary" type="submit" [disabled]="saving">
+          {{ saving ? 'Guardando...' : 'Guardar cambios' }}
         </button>
       </div>
     </form>
@@ -235,144 +288,352 @@
 
     <section class="left-content">
 
-      <div class="two-col">
+      @if (activeTab === 'summary') {
+        <div class="two-col">
 
-        <section class="panel">
-          <div class="card-head">
-            <h3>Información comercial</h3>
-            <button class="mini-btn">Editar</button>
-          </div>
-
-          <div class="commercial-grid">
-            <div>
-              <small>Condición de pago</small>
-              <strong>{{ client.client_type }}</strong>
+          <section class="panel">
+            <div class="card-head">
+              <h3>Información comercial</h3>
+              <button class="mini-btn" type="button" (click)="startEdit()">Editar</button>
             </div>
 
-            <div>
-              <small>Lista de precios</small>
-              <strong>Lista general</strong>
+            <div class="commercial-grid">
+              <div>
+                <small>Entidad</small>
+                <strong>{{ entityTypeLabel(client.entity_type) }}</strong>
+              </div>
+              <div>
+                <small>Documento</small>
+                <strong>{{ documentTypeLabel(client.document_type) }} {{ client.dni_cuit || '-' }}</strong>
+              </div>
+              <div>
+                <small>Tipo</small>
+                <strong>{{ clientTypeLabel(client.client_type) }}</strong>
+              </div>
+              <div>
+                <small>Condición de venta</small>
+                <strong>{{ saleTypeLabel(client.default_sale_type) }}</strong>
+              </div>
+              <div>
+                <small>Lista de precios</small>
+                <strong>{{ priceListLabel(client.price_list_type) }}</strong>
+              </div>
+              <div>
+                <small>Estado</small>
+                <strong>{{ client.active ? 'Activo' : 'Inactivo' }}</strong>
+              </div>
+              <div>
+                <small>Dirección</small>
+                <strong>{{ client.address || '-' }}</strong>
+              </div>
+              <div>
+                <small>Localidad</small>
+                <strong>{{ client.city || '-' }}, {{ client.province || '-' }}</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="card-head">
+              <h3>Últimos movimientos</h3>
+              <button class="mini-btn" type="button" (click)="setTab('activity')">Ver actividad</button>
             </div>
 
-            <div>
-              <small>Cliente</small>
-              <strong>{{ client.full_name_display || '-' }}</strong>
+            <div class="timeline-list compact">
+              @for (item of client.timeline.slice(0, 6); track item.type + '-' + item.object_id + '-' + item.date) {
+                <div class="timeline-item">
+                  <div class="timeline-icon">{{ timelineIcon(item.type) }}</div>
+                  <div>
+                    <strong>{{ item.title }}</strong>
+                    <span>{{ item.label }} · {{ item.status }} · {{ date(item.date) }}</span>
+                  </div>
+                  <b>{{ money(item.amount) }}</b>
+                </div>
+              } @empty {
+                <p class="empty">Todavía no hay actividad.</p>
+              }
+            </div>
+          </section>
+
+        </div>
+
+        <div class="two-col">
+          <section class="panel">
+            <div class="card-head">
+              <h3>Últimos pedidos</h3>
+              <button class="mini-btn" type="button" (click)="setTab('orders')">Ver todos</button>
             </div>
 
-            <div>
-              <small>Categoría</small>
-              <strong>{{ client.business_name ? 'Empresa' : 'Particular' }}</strong>
-            </div>
-
-            <div>
-              <small>CUIT / DNI</small>
-              <strong>{{ client.dni_cuit || '-' }}</strong>
-            </div>
-
-            <div>
-              <small>ID interno</small>
-              <strong>CLI-{{ client.id }}</strong>
-            </div>
-
-            <div>
-              <small>Dirección</small>
-              <strong>{{ client.address || '-' }}</strong>
-            </div>
-
-            <div>
-              <small>Localidad</small>
-              <strong>{{ client.city || '-' }}, {{ client.province || '-' }}</strong>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="card-head">
-            <h3>Últimos pedidos</h3>
-            <a routerLink="/orders">Ver todos</a>
-          </div>
-
-          @if (client.orders.length > 0) {
             <div class="simple-list">
-              @for (order of client.orders; track order.id) {
+              @for (order of client.orders.slice(0, 5); track order.id) {
                 <div class="list-line">
                   <strong>{{ order.order_number }}</strong>
                   <span>{{ date(order.created_at) }}</span>
-                  <em>{{ order.status }}</em>
+                  <em>{{ orderStatusLabel(order.status) }}</em>
                   <b>{{ money(order.final_price) }}</b>
                 </div>
+              } @empty {
+                <p class="empty">Este cliente todavía no tiene pedidos.</p>
               }
             </div>
-          } @else {
-            <p class="empty">Este cliente todavía no tiene pedidos.</p>
-          }
-        </section>
+          </section>
 
-      </div>
+          <section class="panel">
+            <div class="card-head">
+              <h3>Últimos presupuestos</h3>
+              <button class="mini-btn" type="button" (click)="setTab('quotes')">Ver todos</button>
+            </div>
 
-      <div class="two-col">
-
-        <section class="panel">
-          <div class="card-head">
-            <h3>Últimos presupuestos</h3>
-            <a routerLink="/quotes">Ver todos</a>
-          </div>
-
-          @if (client.quotes.length > 0) {
             <div class="simple-list">
-              @for (quote of client.quotes; track quote.id) {
+              @for (quote of client.quotes.slice(0, 5); track quote.id) {
                 <div class="list-line">
                   <strong>{{ quote.quote_number }}</strong>
                   <span>{{ date(quote.created_at) }}</span>
-                  <em>{{ quote.status }}</em>
+                  <em>{{ quoteStatusLabel(quote.status) }}</em>
                   <b>{{ money(quote.final_price) }}</b>
                 </div>
+              } @empty {
+                <p class="empty">Este cliente todavía no tiene presupuestos.</p>
               }
             </div>
-          } @else {
-            <p class="empty">Este cliente todavía no tiene presupuestos.</p>
-          }
-        </section>
+          </section>
+        </div>
+      }
 
+      @if (activeTab === 'orders') {
         <section class="panel">
           <div class="card-head">
-            <h3>Facturación</h3>
-            <button class="mini-btn">Este año⌄</button>
-          </div>
-
-          <div class="chart-placeholder">
-            <div></div>
-          </div>
-
-          <div class="billing-summary">
             <div>
-              <small>Total</small>
+              <h3>Pedidos del cliente</h3>
+              <p>Últimos 10 pedidos devueltos por el perfil.</p>
+            </div>
+            <a routerLink="/orders">Ir a pedidos</a>
+          </div>
+
+          <div class="data-list">
+            @for (order of client.orders; track order.id) {
+              <article class="data-row">
+                <div>
+                  <strong>{{ order.order_number }}</strong>
+                  <span>{{ date(order.created_at) }} · Vence: {{ date(order.due_date) }}</span>
+                </div>
+                <span class="pill">{{ orderStatusLabel(order.status) }}</span>
+                <span class="pill soft">{{ paymentStatusLabel(order.payment_status) }}</span>
+                <div class="money-cell">
+                  <strong>{{ money(order.final_price) }}</strong>
+                  <small>Pendiente {{ money(order.pending_amount) }}</small>
+                </div>
+              </article>
+            } @empty {
+              <p class="empty">Sin pedidos registrados.</p>
+            }
+          </div>
+        </section>
+      }
+
+      @if (activeTab === 'quotes') {
+        <section class="panel">
+          <div class="card-head">
+            <div>
+              <h3>Presupuestos del cliente</h3>
+              <p>Últimos 10 presupuestos y su estado comercial.</p>
+            </div>
+            <a routerLink="/quotes">Ir a presupuestos</a>
+          </div>
+
+          <div class="data-list">
+            @for (quote of client.quotes; track quote.id) {
+              <article class="data-row">
+                <div>
+                  <strong>{{ quote.quote_number }}</strong>
+                  <span>{{ date(quote.created_at) }} · Válido hasta: {{ date(quote.valid_until) }}</span>
+                </div>
+                <span class="pill">{{ quoteStatusLabel(quote.status) }}</span>
+                <div class="money-cell">
+                  <strong>{{ money(quote.final_price) }}</strong>
+                  <small>Ganancia esp. {{ money(quote.expected_profit) }}</small>
+                </div>
+              </article>
+            } @empty {
+              <p class="empty">Sin presupuestos registrados.</p>
+            }
+          </div>
+        </section>
+      }
+
+      @if (activeTab === 'account') {
+        <section class="panel">
+          <div class="card-head">
+            <h3>Cuenta corriente / facturación</h3>
+            <a routerLink="/finance">Ir a finanzas</a>
+          </div>
+
+          <div class="account-grid">
+            <div>
+              <small>Total facturado</small>
               <strong>{{ money(client.summary.total_billed) }}</strong>
             </div>
-
+            <div>
+              <small>Total cobrado</small>
+              <strong>{{ money(client.summary.total_paid) }}</strong>
+            </div>
+            <div>
+              <small>Saldo pendiente</small>
+              <strong class="danger-text">{{ money(client.summary.total_pending) }}</strong>
+            </div>
             <div>
               <small>Ganancia real</small>
               <strong>{{ money(client.summary.total_real_profit) }}</strong>
             </div>
+            <div>
+              <small>Pedidos vencidos</small>
+              <strong>{{ client.summary.overdue_orders || 0 }}</strong>
+            </div>
+            <div>
+              <small>Última compra</small>
+              <strong>{{ date(client.summary.last_order_date) }}</strong>
+            </div>
           </div>
         </section>
+      }
 
-      </div>
-
-      <section class="panel files-panel">
-        <div class="card-head">
-          <h3>Archivos recientes</h3>
-          <a>Ver todos</a>
-        </div>
-
-        <div class="file-grid">
-          <div class="file-card">
-            <span>STL</span>
-            <strong>Sin archivos vinculados</strong>
-            <small>Próximamente</small>
+      @if (activeTab === 'contacts') {
+        <section class="panel">
+          <div class="card-head">
+            <div>
+              <h3>Contactos del cliente</h3>
+              <p>Útil para empresas: compras, administración, facturación o diseño.</p>
+            </div>
+            <button class="mini-btn" type="button" (click)="openContactForm()">+ Contacto</button>
           </div>
-        </div>
-      </section>
+
+          @if (contactError) {
+            <div class="alert error-alert">{{ contactError }}</div>
+          }
+
+          @if (showContactForm) {
+            <form class="contact-form" (ngSubmit)="saveContact()">
+              <div class="edit-grid compact-grid">
+                <label>
+                  Nombre
+                  <input name="contact_name" [(ngModel)]="contactForm.name" />
+                </label>
+
+                <label>
+                  Rol
+                  <select name="contact_role" [(ngModel)]="contactForm.role">
+                    <option value="owner">Dueño / responsable</option>
+                    <option value="purchasing">Compras</option>
+                    <option value="administration">Administración</option>
+                    <option value="billing">Facturación</option>
+                    <option value="technical">Técnico / diseño</option>
+                    <option value="production">Producción</option>
+                    <option value="other">Otro</option>
+                  </select>
+                </label>
+
+                <label>
+                  Email
+                  <input name="contact_email" type="email" [(ngModel)]="contactForm.email" />
+                </label>
+
+                <label>
+                  Teléfono
+                  <input name="contact_phone" [(ngModel)]="contactForm.phone" />
+                </label>
+
+                <label>
+                  WhatsApp
+                  <input name="contact_whatsapp" [(ngModel)]="contactForm.whatsapp" />
+                </label>
+
+                <label class="checkbox-line">
+                  <input type="checkbox" name="contact_primary" [(ngModel)]="contactForm.is_primary" />
+                  Contacto principal
+                </label>
+
+                <label class="checkbox-line">
+                  <input type="checkbox" name="contact_active" [(ngModel)]="contactForm.active" />
+                  Activo
+                </label>
+              </div>
+
+              <textarea name="contact_notes" placeholder="Notas del contacto" [(ngModel)]="contactForm.notes"></textarea>
+
+              <div class="form-actions">
+                <button class="btn secondary" type="button" (click)="cancelContactForm()">Cancelar</button>
+                <button class="btn primary" type="submit" [disabled]="contactSaving">
+                  {{ contactSaving ? 'Guardando...' : (editingContactId ? 'Guardar contacto' : 'Crear contacto') }}
+                </button>
+              </div>
+            </form>
+          }
+
+          <div class="contacts-list">
+            @for (contact of client.contacts; track contact.id) {
+              <article class="contact-card" [class.inactive]="!contact.active">
+                <div class="mini-avatar">{{ initials(contact.name) }}</div>
+                <div>
+                  <strong>{{ contact.name }}</strong>
+                  <span>{{ contact.role_label || contactRoleLabel(contact.role) }}</span>
+                  <small>{{ contact.email || '-' }}</small>
+                  <small>{{ contact.phone || '-' }} {{ contact.whatsapp ? '· WA ' + contact.whatsapp : '' }}</small>
+                  @if (contact.notes) {
+                    <p>{{ contact.notes }}</p>
+                  }
+                </div>
+                <div class="contact-actions">
+                  @if (contact.is_primary) {
+                    <span class="pill success">Principal</span>
+                  }
+                  <button class="mini-btn" type="button" (click)="editContact(contact)">Editar</button>
+                  <button class="mini-btn danger" type="button" (click)="deleteContact(contact)">Eliminar</button>
+                </div>
+              </article>
+            } @empty {
+              <p class="empty">Sin contactos adicionales. El email y teléfono principal siguen en el cliente.</p>
+            }
+          </div>
+        </section>
+      }
+
+      @if (activeTab === 'notes') {
+        <section class="panel">
+          <div class="card-head">
+            <h3>Notas internas</h3>
+            <button class="mini-btn" type="button" (click)="startEdit()">Editar nota</button>
+          </div>
+
+          <div class="highlight-note">
+            <strong>Nota visible solo internamente</strong>
+            <p>{{ client.notes || 'Sin observaciones registradas.' }}</p>
+          </div>
+        </section>
+      }
+
+      @if (activeTab === 'activity') {
+        <section class="panel">
+          <div class="card-head">
+            <h3>Timeline del cliente</h3>
+            <button class="mini-btn" type="button" (click)="reload()">Actualizar</button>
+          </div>
+
+          <div class="timeline-list">
+            @for (item of client.timeline; track item.type + '-' + item.object_id + '-' + item.date) {
+              <div class="timeline-item">
+                <div class="timeline-icon">{{ timelineIcon(item.type) }}</div>
+                <div>
+                  <strong>{{ item.title }}</strong>
+                  <span>{{ item.label }} · {{ item.status }} · {{ date(item.date) }}</span>
+                </div>
+                <b>{{ money(item.amount) }}</b>
+              </div>
+            } @empty {
+              <p class="empty">Todavía no hay actividad registrada.</p>
+            }
+          </div>
+        </section>
+      }
 
     </section>
 
@@ -381,7 +642,7 @@
       <section class="panel note-box">
         <div class="card-head">
           <h3>Notas destacadas</h3>
-          <button class="mini-btn">Editar</button>
+          <button class="mini-btn" type="button" (click)="startEdit()">Editar</button>
         </div>
 
         <div class="highlight-note">
@@ -392,28 +653,40 @@
 
       <section class="panel contacts-box">
         <div class="card-head">
-          <h3>Contactos adicionales</h3>
-          <a>Ver todos</a>
+          <h3>Contacto principal</h3>
+          <button class="mini-btn" type="button" (click)="openContactForm()">+</button>
         </div>
 
-        <div class="contact-mini">
-          <div class="mini-avatar">{{ initials() }}</div>
-          <div>
-            <strong>{{ client.full_name_display || clientName() }}</strong>
-            <small>Contacto principal</small>
-            <span>{{ client.email || '-' }}</span>
-            <span>{{ client.phone || '-' }}</span>
+        @if (primaryContact(); as contact) {
+          <div class="contact-mini">
+            <div class="mini-avatar">{{ initials(contact.name) }}</div>
+            <div>
+              <strong>{{ contact.name }}</strong>
+              <small>{{ contact.role_label || contactRoleLabel(contact.role) }}</small>
+              <span>{{ contact.email || '-' }}</span>
+              <span>{{ contact.phone || contact.whatsapp || '-' }}</span>
+            </div>
           </div>
-        </div>
+        } @else {
+          <div class="contact-mini">
+            <div class="mini-avatar">{{ initials() }}</div>
+            <div>
+              <strong>{{ client.full_name_display || clientName() }}</strong>
+              <small>Datos principales del cliente</small>
+              <span>{{ client.email || '-' }}</span>
+              <span>{{ client.phone || '-' }}</span>
+            </div>
+          </div>
+        }
       </section>
 
       <section class="panel quick-actions">
         <h3>Acciones rápidas</h3>
-
         <a routerLink="/quotes">▣ Nuevo presupuesto / pedido <span>›</span></a>
-        <a>▣ Registrar pago <span>›</span></a>
-        <a>✉ Enviar email <span>›</span></a>
-        <a>▣ Agregar nota <span>›</span></a>
+        <a routerLink="/finance">▣ Registrar pago <span>›</span></a>
+        <a [attr.href]="client.email ? 'mailto:' + client.email : null">✉ Enviar email <span>›</span></a>
+        <button type="button" (click)="setTab('contacts'); openContactForm()">+ Agregar contacto <span>›</span></button>
+        <button type="button" (click)="startEdit()">✎ Editar cliente <span>›</span></button>
       </section>
 
     </aside>

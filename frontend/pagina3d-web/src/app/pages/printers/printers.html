@@ -1,112 +1,731 @@
-<div class="printers-page">
+<section class="printers-page">
 
-  <div class="header">
-
+  <header class="printers-header">
     <div>
+      <span class="eyebrow">Producción / Máquinas</span>
       <h1>Impresoras</h1>
-      <p>Gestión de impresoras 3D.</p>
+      <p>Modelos técnicos, máquinas físicas, capacidad, costos/hora, uso y mantenimiento.</p>
     </div>
 
-    <button
-      class="new-btn"
-      (click)="showForm = !showForm"
-    >
-      {{ showForm ? 'Cancelar' : 'Nueva impresora' }}
-    </button>
-
-  </div>
-
-  @if (showForm) {
-
-    <div class="form-card">
-
-      <h2>Nueva impresora</h2>
-
-      <label>Nombre</label>
-      <input [(ngModel)]="newPrinter.name">
-
-      <label>Modelo</label>
-      <input [(ngModel)]="newPrinter.model">
-
-      <label>Potencia (W)</label>
-      <input
-        type="number"
-        [(ngModel)]="newPrinter.power_consumption_w"
-      >
-
-      <label>Costo máquina/hora</label>
-      <input
-        type="number"
-        [(ngModel)]="newPrinter.machine_cost_per_hour"
-      >
-
-      <label>Mantenimiento/hora</label>
-      <input
-        type="number"
-        [(ngModel)]="newPrinter.maintenance_cost_per_hour"
-      >
-
-      <button
-        type="button"
-        (click)="createPrinter()"
-        [disabled]="saving"
-      >
-        {{ saving ? 'Guardando...' : 'Guardar impresora' }}
+    <div class="header-actions">
+      <button type="button" class="secondary-btn" (click)="loadAll()">
+        ↻ Actualizar
       </button>
 
+      <button type="button" class="primary-btn" (click)="openCreatePrinterDrawer()">
+        + Nueva impresora
+      </button>
     </div>
+  </header>
 
-  }
+  <div *ngIf="error" class="error-card">
+    {{ error }}
+  </div>
 
-  @if (loading) {
+  <section class="kpi-grid">
+    <article class="kpi-card">
+      <span>Máquinas activas</span>
+      <strong>{{ activePrinters.length }}</strong>
+      <small>{{ availablePrinters.length }} disponibles · {{ printingPrinters.length }} imprimiendo</small>
+    </article>
 
-    <p>Cargando impresoras...</p>
+    <article class="kpi-card">
+      <span>Modelos cargados</span>
+      <strong>{{ printerModels.length }}</strong>
+      <small>Perfiles usados para presupuestos y BOM</small>
+    </article>
 
-  } @else {
+    <article class="kpi-card">
+      <span>Capacidad diaria</span>
+      <strong>{{ formatNumber(totalDailyCapacity, 1) }} h</strong>
+      <small>Capacidad operativa estimada</small>
+    </article>
 
-    <div class="table-card">
+    <article class="kpi-card" [class.warning]="maintenanceDuePrinters.length > 0">
+      <span>Mantenimiento</span>
+      <strong>{{ maintenanceDuePrinters.length }}</strong>
+      <small>Máquinas con intervalo cumplido</small>
+    </article>
 
-      <table>
+    <article class="kpi-card">
+      <span>Costo prom. / hora</span>
+      <strong>{{ formatMoney(averageCostPerHour) }}</strong>
+      <small>Máquina + mantenimiento</small>
+    </article>
+  </section>
 
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>Modelo</th>
-            <th>Estado</th>
-            <th>Potencia</th>
-            <th>Máquina/h</th>
-            <th>Mantenimiento/h</th>
-          </tr>
-        </thead>
+  <nav class="printers-tabs">
+    <button type="button" [class.active]="isTabActive('overview')" (click)="setActiveTab('overview')">Resumen</button>
+    <button type="button" [class.active]="isTabActive('models')" (click)="setActiveTab('models')">Modelos</button>
+    <button type="button" [class.active]="isTabActive('printers')" (click)="setActiveTab('printers')">Impresoras físicas</button>
+    <button type="button" [class.active]="isTabActive('maintenance')" (click)="setActiveTab('maintenance')">Mantenimiento</button>
+    <button type="button" [class.active]="isTabActive('usage')" (click)="setActiveTab('usage')">Uso / horas</button>
+    <button type="button" [class.active]="isTabActive('statusLogs')" (click)="setActiveTab('statusLogs')">Historial estado</button>
+  </nav>
 
-        <tbody>
+  <!-- ========================= -->
+  <!-- RESUMEN -->
+  <!-- ========================= -->
 
-          @for (printer of printers; track printer.id) {
+  <ng-container *ngIf="isTabActive('overview')">
+    <section class="overview-grid">
+      <article class="panel-card wide-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Estado operativo</h2>
+            <p>Lectura rápida de disponibilidad real del taller.</p>
+          </div>
 
+          <button type="button" class="small-outline-btn" (click)="setActiveTab('printers')">
+            Ver impresoras
+          </button>
+        </div>
+
+        <div class="status-summary">
+          <button type="button" class="status-card status-available" (click)="printerFilters.status = 'available'; setActiveTab('printers')">
+            <span>Disponibles</span>
+            <strong>{{ statusCounts.available }}</strong>
+          </button>
+
+          <button type="button" class="status-card status-reserved" (click)="printerFilters.status = 'reserved'; setActiveTab('printers')">
+            <span>Reservadas</span>
+            <strong>{{ statusCounts.reserved }}</strong>
+          </button>
+
+          <button type="button" class="status-card status-printing" (click)="printerFilters.status = 'printing'; setActiveTab('printers')">
+            <span>Imprimiendo</span>
+            <strong>{{ statusCounts.printing }}</strong>
+          </button>
+
+          <button type="button" class="status-card status-maintenance" (click)="printerFilters.status = 'maintenance'; setActiveTab('printers')">
+            <span>Mantenimiento</span>
+            <strong>{{ statusCounts.maintenance }}</strong>
+          </button>
+
+          <button type="button" class="status-card status-offline" (click)="printerFilters.status = 'offline'; setActiveTab('printers')">
+            <span>Fuera servicio</span>
+            <strong>{{ statusCounts.offline }}</strong>
+          </button>
+        </div>
+
+        <div class="cards-list compact-list">
+          <div *ngFor="let printer of activePrinters.slice(0, 6); trackBy: trackPrinter" class="machine-line" (click)="openPrinterDrawer(printer)">
+            <div>
+              <strong>{{ printer.name }}</strong>
+              <span>{{ printer.model_display || printer.printer_model_display || printer.model || 'Sin modelo' }}</span>
+            </div>
+
+            <span class="status-badge" [ngClass]="getStatusClass(printer.status)">
+              {{ printer.status_label || getStatusLabel(printer.status) }}
+            </span>
+
+            <div class="maintenance-mini">
+              <b>{{ formatNumber(printer.hours_since_last_maintenance || 0, 1) }} h</b>
+              <small>desde mantenimiento</small>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Próximo mantenimiento</h2>
+            <p>Máquinas que requieren atención.</p>
+          </div>
+        </div>
+
+        <div class="simple-stack">
+          <div *ngFor="let printer of maintenanceDuePrinters.slice(0, 5); trackBy: trackPrinter" class="warning-item" (click)="openPrinterDrawer(printer)">
+            <strong>{{ printer.name }}</strong>
+            <span>{{ formatNumber(printer.maintenance_progress_percent || 0, 0) }}% del intervalo</span>
+            <button type="button" class="tiny-btn" (click)="$event.stopPropagation(); openCreateMaintenanceDrawer(printer)">Registrar</button>
+          </div>
+
+          <div *ngIf="maintenanceDuePrinters.length === 0" class="empty-box">
+            No hay mantenimientos vencidos.
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Últimos usos</h2>
+            <p>Horas registradas manualmente.</p>
+          </div>
+
+          <button type="button" class="small-outline-btn" (click)="openCreateUsageDrawer()">
+            + Uso
+          </button>
+        </div>
+
+        <div class="simple-stack">
+          <div *ngFor="let usage of recentUsageLogs; trackBy: trackUsage" class="simple-row" (click)="openEditUsageDrawer(usage)">
+            <div>
+              <strong>{{ usage.printer_name || getPrinterName(usage.printer) }}</strong>
+              <span>{{ formatDateTime(usage.created_at) }}</span>
+            </div>
+            <b>{{ formatNumber(usage.hours, 2) }} h</b>
+          </div>
+
+          <div *ngIf="recentUsageLogs.length === 0" class="empty-box">
+            Todavía no hay registros de uso.
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Cambios recientes</h2>
+            <p>Historial de estado operativo.</p>
+          </div>
+        </div>
+
+        <div class="simple-stack">
+          <div *ngFor="let log of recentStatusLogs; trackBy: trackStatusLog" class="simple-row" (click)="openStatusLogDrawer(log)">
+            <div>
+              <strong>{{ log.printer_name || getPrinterName(log.printer) }}</strong>
+              <span>{{ formatDateTime(log.created_at) }}</span>
+            </div>
+            <span class="status-badge" [ngClass]="getStatusClass(log.new_status)">
+              {{ log.new_status_label || getStatusLabel(log.new_status) }}
+            </span>
+          </div>
+
+          <div *ngIf="recentStatusLogs.length === 0" class="empty-box">
+            Todavía no hay cambios de estado.
+          </div>
+        </div>
+      </article>
+    </section>
+  </ng-container>
+
+  <!-- ========================= -->
+  <!-- MODELOS -->
+  <!-- ========================= -->
+
+  <ng-container *ngIf="isTabActive('models')">
+    <section class="panel-card">
+      <div class="panel-head table-head">
+        <div>
+          <h2>Modelos de máquina</h2>
+          <p>Perfiles técnicos para presupuestos, BOM y estimaciones.</p>
+        </div>
+
+        <button type="button" class="primary-btn" (click)="openCreateModelDrawer()">
+          + Nuevo modelo
+        </button>
+      </div>
+
+      <div class="filters-row">
+        <input type="text" placeholder="Buscar modelo..." [(ngModel)]="modelFilters.search" (keyup.enter)="loadPrinterModels()" />
+
+        <select [(ngModel)]="modelFilters.technology" (change)="loadPrinterModels()">
+          <option [ngValue]="''">Todas las tecnologías</option>
+          <option *ngFor="let option of technologyOptions" [ngValue]="option.value">{{ option.label }}</option>
+        </select>
+
+        <select [(ngModel)]="modelFilters.active" (change)="loadPrinterModels()">
+          <option [ngValue]="true">Activos</option>
+          <option [ngValue]="false">Inactivos</option>
+          <option [ngValue]="''">Todos</option>
+        </select>
+
+        <button type="button" class="secondary-btn" (click)="loadPrinterModels()">Filtrar</button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
             <tr>
+              <th>Modelo</th>
+              <th>Tecnología</th>
+              <th>Volumen</th>
+              <th>Boquilla</th>
+              <th>Costo/h default</th>
+              <th>Capacidad</th>
+              <th>Estado</th>
+              <th class="text-right">Acciones</th>
+            </tr>
+          </thead>
 
-              <td>{{ printer.name }}</td>
-
-              <td>{{ printer.model }}</td>
-
-              <td>{{ printer.status }}</td>
-
-              <td>{{ printer.power_consumption_w }} W</td>
-
-              <td>${{ printer.machine_cost_per_hour }}</td>
-
-              <td>${{ printer.maintenance_cost_per_hour }}</td>
-
+          <tbody>
+            <tr *ngFor="let model of printerModels; trackBy: trackModel">
+              <td>
+                <strong>{{ model.display_name || (model.brand + ' ' + model.name) }}</strong>
+                <small>{{ model.notes || 'Sin notas' }}</small>
+              </td>
+              <td>{{ model.technology_label || getTechnologyLabel(model.technology) }}</td>
+              <td>{{ model.volume_display || '-' }}</td>
+              <td>{{ model.nozzle_diameter_mm }} mm</td>
+              <td>{{ formatMoney(model.default_total_cost_per_hour || 0) }}</td>
+              <td>{{ formatNumber(model.default_daily_capacity_hours, 1) }} h/día</td>
+              <td><span class="active-pill" [class.off]="!model.active">{{ model.active ? 'Activo' : 'Inactivo' }}</span></td>
+              <td class="text-right">
+                <button type="button" class="small-outline-btn" (click)="openEditModelDrawer(model)">Abrir</button>
+              </td>
             </tr>
 
-          }
+            <tr *ngIf="printerModels.length === 0 && !loadingModels">
+              <td colspan="8" class="empty-table">No hay modelos cargados.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </ng-container>
 
-        </tbody>
+  <!-- ========================= -->
+  <!-- IMPRESORAS -->
+  <!-- ========================= -->
 
-      </table>
+  <ng-container *ngIf="isTabActive('printers')">
+    <section class="panel-card">
+      <div class="panel-head table-head">
+        <div>
+          <h2>Impresoras físicas</h2>
+          <p>Máquinas reales que se asignan en producción.</p>
+        </div>
 
-    </div>
+        <button type="button" class="primary-btn" (click)="openCreatePrinterDrawer()">
+          + Nueva impresora
+        </button>
+      </div>
 
-  }
+      <div class="filters-row filters-wide">
+        <input type="text" placeholder="Buscar impresora..." [(ngModel)]="printerFilters.search" (keyup.enter)="loadPrinters()" />
 
-</div>
+        <select [(ngModel)]="printerFilters.status" (change)="loadPrinters()">
+          <option [ngValue]="''">Todos los estados</option>
+          <option *ngFor="let option of statusOptions" [ngValue]="option.value">{{ option.label }}</option>
+        </select>
+
+        <select [(ngModel)]="printerFilters.printer_model" (change)="loadPrinters()">
+          <option [ngValue]="''">Todos los modelos</option>
+          <option *ngFor="let model of printerModels; trackBy: trackModel" [ngValue]="model.id">
+            {{ model.display_name || model.name }}
+          </option>
+        </select>
+
+        <select [(ngModel)]="printerFilters.active" (change)="loadPrinters()">
+          <option [ngValue]="true">Activas</option>
+          <option [ngValue]="false">Inactivas</option>
+          <option [ngValue]="''">Todas</option>
+        </select>
+
+        <button type="button" class="secondary-btn" (click)="loadPrinters()">Filtrar</button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Impresora</th>
+              <th>Modelo</th>
+              <th>Estado</th>
+              <th>Capacidad</th>
+              <th>Costo/h</th>
+              <th>Horas</th>
+              <th>Mantenimiento</th>
+              <th class="text-right">Acciones</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr *ngFor="let printer of printers; trackBy: trackPrinter" [class.inactive-row]="!printer.active">
+              <td>
+                <strong>{{ printer.name }}</strong>
+                <small>{{ printer.internal_code || printer.serial_number || printer.location || 'Sin código' }}</small>
+              </td>
+              <td>{{ printer.model_display || printer.printer_model_display || printer.model || '-' }}</td>
+              <td><span class="status-badge" [ngClass]="getStatusClass(printer.status)">{{ printer.status_label || getStatusLabel(printer.status) }}</span></td>
+              <td>{{ formatNumber(printer.daily_capacity_hours, 1) }} h/día</td>
+              <td>{{ formatMoney(printer.total_cost_per_hour || 0) }}</td>
+              <td>{{ formatNumber(printer.total_print_hours, 1) }} h</td>
+              <td>
+                <div class="progress-cell">
+                  <div class="progress-track"><div class="progress-fill" [style.width.%]="getMaintenanceProgress(printer)"></div></div>
+                  <small>{{ formatNumber(printer.hours_until_maintenance || 0, 1) }} h restantes</small>
+                </div>
+              </td>
+              <td class="text-right">
+                <div class="row-actions">
+                  <button type="button" class="icon-btn" title="Abrir" (click)="openPrinterDrawer(printer)">↗</button>
+                  <button type="button" class="icon-btn success" title="Disponible" (click)="markPrinterAvailable(printer)">✓</button>
+                  <button type="button" class="icon-btn warning" title="Mantenimiento" (click)="markPrinterMaintenance(printer)">⚙</button>
+                </div>
+              </td>
+            </tr>
+
+            <tr *ngIf="printers.length === 0 && !loadingPrinters">
+              <td colspan="8" class="empty-table">No hay impresoras para mostrar.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ========================= -->
+  <!-- MANTENIMIENTO -->
+  <!-- ========================= -->
+
+  <ng-container *ngIf="isTabActive('maintenance')">
+    <section class="panel-card">
+      <div class="panel-head table-head">
+        <div>
+          <h2>Mantenimiento</h2>
+          <p>Registro manual simple, pensado para la práctica real del taller.</p>
+        </div>
+
+        <button type="button" class="primary-btn" (click)="openCreateMaintenanceDrawer()">+ Nuevo mantenimiento</button>
+      </div>
+
+      <div class="filters-row">
+        <select [(ngModel)]="maintenanceFilters.printer" (change)="loadMaintenanceLogs()">
+          <option [ngValue]="''">Todas las impresoras</option>
+          <option *ngFor="let printer of printers; trackBy: trackPrinter" [ngValue]="printer.id">{{ printer.name }}</option>
+        </select>
+
+        <select [(ngModel)]="maintenanceFilters.maintenance_type" (change)="loadMaintenanceLogs()">
+          <option [ngValue]="''">Todos los tipos</option>
+          <option *ngFor="let option of maintenanceTypeOptions" [ngValue]="option.value">{{ option.label }}</option>
+        </select>
+
+        <select [(ngModel)]="maintenanceFilters.status" (change)="loadMaintenanceLogs()">
+          <option [ngValue]="''">Todos los estados</option>
+          <option *ngFor="let option of maintenanceStatusOptions" [ngValue]="option.value">{{ option.label }}</option>
+        </select>
+
+        <button type="button" class="secondary-btn" (click)="loadMaintenanceLogs()">Filtrar</button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Impresora</th>
+              <th>Tipo</th>
+              <th>Estado</th>
+              <th>Horas</th>
+              <th>Costo</th>
+              <th>Descripción</th>
+              <th class="text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of maintenanceLogs; trackBy: trackMaintenance">
+              <td>{{ formatDate(item.date) }}</td>
+              <td>{{ item.printer_name || getPrinterName(item.printer) }}</td>
+              <td>{{ item.maintenance_type_label || getMaintenanceTypeLabel(item.maintenance_type) }}</td>
+              <td><span class="active-pill">{{ item.status_label || getMaintenanceStatusLabel(item.status) }}</span></td>
+              <td>{{ formatNumber(item.print_hours_at_maintenance, 1) }} h</td>
+              <td>{{ formatMoney(item.cost) }}</td>
+              <td>{{ item.description || '-' }}</td>
+              <td class="text-right"><button type="button" class="small-outline-btn" (click)="openEditMaintenanceDrawer(item)">Abrir</button></td>
+            </tr>
+            <tr *ngIf="maintenanceLogs.length === 0 && !loadingMaintenance">
+              <td colspan="8" class="empty-table">No hay mantenimientos cargados.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ========================= -->
+  <!-- USO -->
+  <!-- ========================= -->
+
+  <ng-container *ngIf="isTabActive('usage')">
+    <section class="panel-card">
+      <div class="panel-head table-head">
+        <div>
+          <h2>Uso / horas reales</h2>
+          <p>Registro operativo para sumar horas reales a las máquinas.</p>
+        </div>
+
+        <button type="button" class="primary-btn" (click)="openCreateUsageDrawer()">+ Registrar uso</button>
+      </div>
+
+      <div class="filters-row">
+        <select [(ngModel)]="usageFilters.printer" (change)="loadUsageLogs()">
+          <option [ngValue]="''">Todas las impresoras</option>
+          <option *ngFor="let printer of printers; trackBy: trackPrinter" [ngValue]="printer.id">{{ printer.name }}</option>
+        </select>
+
+        <button type="button" class="secondary-btn" (click)="loadUsageLogs()">Filtrar</button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Impresora</th>
+              <th>Inicio</th>
+              <th>Fin</th>
+              <th>Horas</th>
+              <th>Material</th>
+              <th>Notas</th>
+              <th class="text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of usageLogs; trackBy: trackUsage">
+              <td>{{ formatDateTime(item.created_at) }}</td>
+              <td>{{ item.printer_name || getPrinterName(item.printer) }}</td>
+              <td>{{ formatDateTime(item.started_at) }}</td>
+              <td>{{ formatDateTime(item.ended_at) }}</td>
+              <td><strong>{{ formatNumber(item.hours, 2) }} h</strong></td>
+              <td>{{ formatNumber(item.material_used, 1) }}</td>
+              <td>{{ item.notes || '-' }}</td>
+              <td class="text-right"><button type="button" class="small-outline-btn" (click)="openEditUsageDrawer(item)">Abrir</button></td>
+            </tr>
+            <tr *ngIf="usageLogs.length === 0 && !loadingUsage">
+              <td colspan="8" class="empty-table">No hay usos cargados.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ========================= -->
+  <!-- STATUS LOGS -->
+  <!-- ========================= -->
+
+  <ng-container *ngIf="isTabActive('statusLogs')">
+    <section class="panel-card">
+      <div class="panel-head table-head">
+        <div>
+          <h2>Historial de estado</h2>
+          <p>Solo lectura: cambios generados por acciones operativas.</p>
+        </div>
+      </div>
+
+      <div class="filters-row">
+        <select [(ngModel)]="statusLogFilters.printer" (change)="loadStatusLogs()">
+          <option [ngValue]="''">Todas las impresoras</option>
+          <option *ngFor="let printer of printers; trackBy: trackPrinter" [ngValue]="printer.id">{{ printer.name }}</option>
+        </select>
+
+        <select [(ngModel)]="statusLogFilters.new_status" (change)="loadStatusLogs()">
+          <option [ngValue]="''">Todos los estados</option>
+          <option *ngFor="let option of statusOptions" [ngValue]="option.value">{{ option.label }}</option>
+        </select>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Impresora</th>
+              <th>Anterior</th>
+              <th>Nuevo</th>
+              <th>Motivo</th>
+              <th>Usuario</th>
+              <th class="text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let log of statusLogs; trackBy: trackStatusLog">
+              <td>{{ formatDateTime(log.created_at) }}</td>
+              <td>{{ log.printer_name || getPrinterName(log.printer) }}</td>
+              <td>{{ log.previous_status_label || getStatusLabel(log.previous_status) }}</td>
+              <td><span class="status-badge" [ngClass]="getStatusClass(log.new_status)">{{ log.new_status_label || getStatusLabel(log.new_status) }}</span></td>
+              <td>{{ log.reason || '-' }}</td>
+              <td>{{ log.changed_by_name || '-' }}</td>
+              <td class="text-right"><button type="button" class="small-outline-btn" (click)="openStatusLogDrawer(log)">Ver</button></td>
+            </tr>
+            <tr *ngIf="statusLogs.length === 0 && !loadingStatusLogs">
+              <td colspan="7" class="empty-table">No hay cambios de estado registrados.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- ========================= -->
+  <!-- DRAWER -->
+  <!-- ========================= -->
+
+  <div *ngIf="activeDrawer !== 'none'" class="drawer-backdrop" (click)="closeDrawer()"></div>
+
+  <aside *ngIf="activeDrawer !== 'none'" class="drawer-shell">
+    <header class="drawer-head">
+      <div>
+        <span class="drawer-mode">{{ drawerMode === 'create' ? 'Crear' : drawerMode === 'edit' ? 'Editar' : 'Detalle' }}</span>
+        <h2>{{ drawerTitle }}</h2>
+        <p>{{ drawerSubtitle }}</p>
+      </div>
+      <button type="button" class="close-btn" (click)="closeDrawer()">×</button>
+    </header>
+
+    <div *ngIf="drawerError" class="error-card compact">{{ drawerError }}</div>
+
+    <!-- MODELO -->
+    <section *ngIf="activeDrawer === 'printerModel'" class="drawer-body">
+      <form class="form-grid" (ngSubmit)="saveModel()">
+        <label><span>Marca</span><input name="brand" [(ngModel)]="modelForm.brand" placeholder="Bambu Lab, Creality..." /></label>
+        <label><span>Modelo</span><input name="name" [(ngModel)]="modelForm.name" placeholder="P1S, A1, Ender 3..." /></label>
+
+        <label><span>Tecnología</span><select name="technology" [(ngModel)]="modelForm.technology"><option *ngFor="let option of technologyOptions" [ngValue]="option.value">{{ option.label }}</option></select></label>
+        <label><span>Activo</span><select name="model_active" [(ngModel)]="modelForm.active"><option [ngValue]="true">Activo</option><option [ngValue]="false">Inactivo</option></select></label>
+
+        <div class="form-section full-field"><h3>Capacidad técnica</h3></div>
+        <label><span>Volumen X mm</span><input name="build_x" type="number" [(ngModel)]="modelForm.build_volume_x_mm" /></label>
+        <label><span>Volumen Y mm</span><input name="build_y" type="number" [(ngModel)]="modelForm.build_volume_y_mm" /></label>
+        <label><span>Volumen Z mm</span><input name="build_z" type="number" [(ngModel)]="modelForm.build_volume_z_mm" /></label>
+        <label><span>Boquilla mm</span><input name="nozzle" type="number" step="0.01" [(ngModel)]="modelForm.nozzle_diameter_mm" /></label>
+        <label><span>Filamento mm</span><input name="filament" type="number" step="0.01" [(ngModel)]="modelForm.filament_diameter_mm" /></label>
+        <label><span>Temp. nozzle °C</span><input name="max_nozzle" type="number" [(ngModel)]="modelForm.max_nozzle_temp_c" /></label>
+        <label><span>Temp. cama °C</span><input name="max_bed" type="number" [(ngModel)]="modelForm.max_bed_temp_c" /></label>
+        <label class="check-line"><input name="closed_chamber" type="checkbox" [(ngModel)]="modelForm.closed_chamber" /> Cámara cerrada</label>
+        <label class="check-line"><input name="multi_material" type="checkbox" [(ngModel)]="modelForm.multi_material" /> Multimaterial</label>
+
+        <div class="form-section full-field"><h3>Defaults económicos</h3></div>
+        <label><span>Potencia W</span><input name="default_power" type="number" [(ngModel)]="modelForm.default_power_consumption_w" /></label>
+        <label><span>Máquina / h</span><input name="default_machine_cost" type="number" [(ngModel)]="modelForm.default_machine_cost_per_hour" /></label>
+        <label><span>Mantenimiento / h</span><input name="default_maintenance_cost" type="number" [(ngModel)]="modelForm.default_maintenance_cost_per_hour" /></label>
+        <label><span>Capacidad diaria h</span><input name="default_capacity" type="number" [(ngModel)]="modelForm.default_daily_capacity_hours" /></label>
+        <label><span>Intervalo mantenimiento h</span><input name="default_interval" type="number" [(ngModel)]="modelForm.default_maintenance_interval_hours" /></label>
+
+        <label class="full-field"><span>Notas</span><textarea name="model_notes" rows="4" [(ngModel)]="modelForm.notes"></textarea></label>
+
+        <footer class="drawer-actions full-field">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="saving">{{ saving ? 'Guardando...' : 'Guardar modelo' }}</button>
+        </footer>
+      </form>
+    </section>
+
+    <!-- IMPRESORA -->
+    <section *ngIf="activeDrawer === 'printer'" class="drawer-body">
+      <div *ngIf="drawerMode === 'detail' && selectedPrinter" class="drawer-summary">
+        <div class="summary-card">
+          <span>Estado</span>
+          <strong><span class="status-badge" [ngClass]="getStatusClass(selectedPrinter.status)">{{ selectedPrinter.status_label || getStatusLabel(selectedPrinter.status) }}</span></strong>
+        </div>
+        <div class="summary-card"><span>Horas totales</span><strong>{{ formatNumber(selectedPrinter.total_print_hours, 1) }} h</strong></div>
+        <div class="summary-card"><span>Costo/h</span><strong>{{ formatMoney(selectedPrinter.total_cost_per_hour || 0) }}</strong></div>
+        <div class="summary-card"><span>Mantenimiento</span><strong>{{ formatNumber(selectedPrinter.maintenance_progress_percent || 0, 0) }}%</strong></div>
+      </div>
+
+      <form class="form-grid" (ngSubmit)="savePrinter()">
+        <label><span>Nombre físico</span><input name="printer_name" [(ngModel)]="printerForm.name" placeholder="Bambu P1S #1" /></label>
+        <label><span>Modelo de máquina</span><select name="printer_model" [(ngModel)]="printerForm.printer_model" (change)="applyModelDefaults()"><option [ngValue]="null">Sin modelo cargado</option><option *ngFor="let model of printerModels; trackBy: trackModel" [ngValue]="model.id">{{ model.display_name || model.name }}</option></select></label>
+        <label><span>Modelo legacy</span><input name="legacy_model" [(ngModel)]="printerForm.model" placeholder="Solo si no hay PrinterModel" /></label>
+        <label><span>Código interno</span><input name="internal_code" [(ngModel)]="printerForm.internal_code" placeholder="P1S-01" /></label>
+        <label><span>Número de serie</span><input name="serial_number" [(ngModel)]="printerForm.serial_number" /></label>
+        <label><span>Ubicación</span><input name="location" [(ngModel)]="printerForm.location" placeholder="Taller / estante / sala" /></label>
+        <label><span>Estado</span><select name="printer_status" [(ngModel)]="printerForm.status"><option *ngFor="let option of statusOptions" [ngValue]="option.value">{{ option.label }}</option></select></label>
+        <label><span>Activo</span><select name="printer_active" [(ngModel)]="printerForm.active"><option [ngValue]="true">Activo</option><option [ngValue]="false">Inactivo</option></select></label>
+
+        <div class="form-section full-field"><h3>Capacidad y costos</h3></div>
+        <label><span>Capacidad diaria h</span><input name="daily_capacity" type="number" step="0.01" [(ngModel)]="printerForm.daily_capacity_hours" /></label>
+        <label><span>Intervalo mantenimiento h</span><input name="maintenance_interval" type="number" step="0.01" [(ngModel)]="printerForm.maintenance_interval_hours" /></label>
+        <label><span>Potencia W</span><input name="power" type="number" step="0.01" [(ngModel)]="printerForm.power_consumption_w" /></label>
+        <label><span>Costo máquina/h</span><input name="machine_cost" type="number" step="0.01" [(ngModel)]="printerForm.machine_cost_per_hour" /></label>
+        <label><span>Costo mantenimiento/h</span><input name="maintenance_cost" type="number" step="0.01" [(ngModel)]="printerForm.maintenance_cost_per_hour" /></label>
+        <label><span>Horas totales</span><input name="total_hours" type="number" step="0.01" [(ngModel)]="printerForm.total_print_hours" /></label>
+        <label><span>Último mantenimiento h</span><input name="last_maintenance" type="number" step="0.01" [(ngModel)]="printerForm.last_maintenance_hours" /></label>
+
+        <label class="full-field"><span>Notas</span><textarea name="printer_notes" rows="4" [(ngModel)]="printerForm.notes"></textarea></label>
+
+        <footer class="drawer-actions full-field">
+          <button type="button" class="secondary-btn" (click)="closeDrawer()">Cerrar</button>
+          <button *ngIf="drawerMode === 'detail'" type="button" class="primary-btn" (click)="drawerMode = 'edit'">Editar</button>
+          <button *ngIf="drawerMode !== 'detail'" type="submit" class="primary-btn" [disabled]="saving">{{ saving ? 'Guardando...' : 'Guardar impresora' }}</button>
+        </footer>
+      </form>
+
+      <div *ngIf="selectedPrinter" class="drawer-extra-grid">
+        <article class="drawer-card">
+          <h3>Cambiar estado</h3>
+          <div class="inline-form">
+            <select [(ngModel)]="statusChangeForm.status" name="quick_status"><option *ngFor="let option of statusOptions" [ngValue]="option.value">{{ option.label }}</option></select>
+            <input [(ngModel)]="statusChangeForm.reason" name="quick_reason" placeholder="Motivo" />
+            <button type="button" class="secondary-btn" (click)="changeSelectedPrinterStatus()" [disabled]="saving">Aplicar</button>
+          </div>
+        </article>
+
+        <article class="drawer-card">
+          <h3>Registrar horas rápidas</h3>
+          <div class="inline-form hours-form">
+            <input type="number" step="0.01" [(ngModel)]="quickHoursForm.hours" name="quick_hours" placeholder="Horas" />
+            <input type="number" step="0.01" [(ngModel)]="quickHoursForm.material_used" name="quick_material" placeholder="Material usado" />
+            <input [(ngModel)]="quickHoursForm.notes" name="quick_notes" placeholder="Notas" />
+            <label class="check-line"><input type="checkbox" [(ngModel)]="quickHoursForm.set_available_after" name="quick_available" /> Dejar disponible</label>
+            <button type="button" class="primary-btn" (click)="registerQuickHours()" [disabled]="saving">Registrar</button>
+          </div>
+        </article>
+
+        <article class="drawer-card">
+          <div class="mini-head"><h3>Uso reciente</h3><button type="button" class="tiny-btn" (click)="openCreateUsageDrawer(selectedPrinter)">+ uso</button></div>
+          <div *ngFor="let usage of selectedPrinterUsage; trackBy: trackUsage" class="drawer-history-row">
+            <span>{{ formatDateTime(usage.created_at) }}</span><strong>{{ formatNumber(usage.hours, 2) }} h</strong>
+          </div>
+          <div *ngIf="selectedPrinterUsage.length === 0" class="empty-box">Sin uso registrado.</div>
+        </article>
+
+        <article class="drawer-card">
+          <div class="mini-head"><h3>Mantenimientos</h3><button type="button" class="tiny-btn" (click)="openCreateMaintenanceDrawer(selectedPrinter)">+ mantenimiento</button></div>
+          <div *ngFor="let maintenance of selectedPrinterMaintenance; trackBy: trackMaintenance" class="drawer-history-row">
+            <span>{{ formatDate(maintenance.date) }} · {{ maintenance.maintenance_type_label || getMaintenanceTypeLabel(maintenance.maintenance_type) }}</span><strong>{{ formatMoney(maintenance.cost) }}</strong>
+          </div>
+          <div *ngIf="selectedPrinterMaintenance.length === 0" class="empty-box">Sin mantenimientos.</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- MANTENIMIENTO -->
+    <section *ngIf="activeDrawer === 'maintenance'" class="drawer-body">
+      <form class="form-grid" (ngSubmit)="saveMaintenance()">
+        <label><span>Impresora</span><select name="maintenance_printer" [(ngModel)]="maintenanceForm.printer"><option [ngValue]="null">Seleccionar</option><option *ngFor="let printer of printers; trackBy: trackPrinter" [ngValue]="printer.id">{{ printer.name }}</option></select></label>
+        <label><span>Tipo</span><select name="maintenance_type" [(ngModel)]="maintenanceForm.maintenance_type"><option *ngFor="let option of maintenanceTypeOptions" [ngValue]="option.value">{{ option.label }}</option></select></label>
+        <label><span>Estado</span><select name="maintenance_status" [(ngModel)]="maintenanceForm.status"><option *ngFor="let option of maintenanceStatusOptions" [ngValue]="option.value">{{ option.label }}</option></select></label>
+        <label><span>Fecha</span><input name="maintenance_date" type="date" [(ngModel)]="maintenanceForm.date" /></label>
+        <label><span>Horas al momento</span><input name="maintenance_hours" type="number" step="0.01" [(ngModel)]="maintenanceForm.print_hours_at_maintenance" /></label>
+        <label><span>Costo</span><input name="maintenance_cost" type="number" step="0.01" [(ngModel)]="maintenanceForm.cost" /></label>
+        <label><span>Responsable</span><input name="performed_by" [(ngModel)]="maintenanceForm.performed_by" /></label>
+        <label><span>Próximo mantenimiento h</span><input name="next_hours" type="number" step="0.01" [(ngModel)]="maintenanceForm.next_maintenance_hours" /></label>
+        <label><span>Próxima fecha</span><input name="next_date" type="date" [(ngModel)]="maintenanceForm.next_maintenance_date" /></label>
+        <label class="full-field"><span>Descripción</span><textarea name="maintenance_description" rows="4" [(ngModel)]="maintenanceForm.description"></textarea></label>
+        <label class="full-field"><span>Piezas cambiadas</span><textarea name="parts_replaced" rows="3" [(ngModel)]="maintenanceForm.parts_replaced"></textarea></label>
+        <footer class="drawer-actions full-field"><button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button><button type="submit" class="primary-btn" [disabled]="saving">Guardar</button></footer>
+      </form>
+    </section>
+
+    <!-- USO -->
+    <section *ngIf="activeDrawer === 'usage'" class="drawer-body">
+      <form class="form-grid" (ngSubmit)="saveUsage()">
+        <label><span>Impresora</span><select name="usage_printer" [(ngModel)]="usageForm.printer"><option [ngValue]="null">Seleccionar</option><option *ngFor="let printer of printers; trackBy: trackPrinter" [ngValue]="printer.id">{{ printer.name }}</option></select></label>
+        <label><span>Horas</span><input name="usage_hours" type="number" step="0.01" [(ngModel)]="usageForm.hours" /></label>
+        <label><span>Inicio</span><input name="usage_start" type="datetime-local" [(ngModel)]="usageForm.started_at" /></label>
+        <label><span>Fin</span><input name="usage_end" type="datetime-local" [(ngModel)]="usageForm.ended_at" /></label>
+        <label><span>Material usado</span><input name="usage_material" type="number" step="0.01" [(ngModel)]="usageForm.material_used" /></label>
+        <label class="full-field"><span>Notas</span><textarea name="usage_notes" rows="4" [(ngModel)]="usageForm.notes"></textarea></label>
+        <footer class="drawer-actions full-field"><button type="button" class="secondary-btn" (click)="closeDrawer()">Cancelar</button><button type="submit" class="primary-btn" [disabled]="saving">Guardar</button></footer>
+      </form>
+    </section>
+
+    <!-- STATUS LOG -->
+    <section *ngIf="activeDrawer === 'statusLog' && selectedStatusLog" class="drawer-body">
+      <div class="readonly-grid">
+        <div><span>Impresora</span><strong>{{ selectedStatusLog.printer_name || getPrinterName(selectedStatusLog.printer) }}</strong></div>
+        <div><span>Fecha</span><strong>{{ formatDateTime(selectedStatusLog.created_at) }}</strong></div>
+        <div><span>Estado anterior</span><strong>{{ selectedStatusLog.previous_status_label || getStatusLabel(selectedStatusLog.previous_status) }}</strong></div>
+        <div><span>Estado nuevo</span><strong>{{ selectedStatusLog.new_status_label || getStatusLabel(selectedStatusLog.new_status) }}</strong></div>
+        <div class="full-field"><span>Motivo</span><strong>{{ selectedStatusLog.reason || '-' }}</strong></div>
+        <div><span>Usuario</span><strong>{{ selectedStatusLog.changed_by_name || '-' }}</strong></div>
+      </div>
+      <footer class="drawer-actions"><button type="button" class="secondary-btn" (click)="closeDrawer()">Cerrar</button></footer>
+    </section>
+  </aside>
+</section>

@@ -1,11 +1,14 @@
+from decimal import Decimal
+
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
 
 class CalendarEvent(models.Model):
     class EventType(models.TextChoices):
-        ORDER_DELIVERY = "order_delivery", "Entrega"
+        ORDER_DELIVERY = "order_delivery", "Entrega de pedido"
         PRODUCTION = "production", "Producción"
         PAYMENT = "payment", "Pago"
         COLLECTION = "collection", "Cobro"
@@ -21,6 +24,14 @@ class CalendarEvent(models.Model):
         OVERDUE = "overdue", "Vencido"
         CANCELLED = "cancelled", "Cancelado"
 
+    class Source(models.TextChoices):
+        MANUAL = "manual", "Manual"
+        ORDER = "order", "Pedido"
+        COST = "cost", "Costo"
+        COLLECTION = "collection", "Cobro"
+        PRODUCTION = "production", "Producción"
+        SYSTEM = "system", "Sistema"
+
     class Area(models.TextChoices):
         COMMERCIAL = "commercial", "Comercial"
         FINANCE = "finance", "Finanzas"
@@ -30,20 +41,18 @@ class CalendarEvent(models.Model):
         ADMIN = "admin", "Administración"
         GENERAL = "general", "General"
 
-    class Source(models.TextChoices):
-        MANUAL = "manual", "Manual"
-        ORDER = "order", "Pedido"
-        COST = "cost", "Costo"
-        COLLECTION = "collection", "Cobro"
-        PRODUCTION = "production", "Producción"
-        SYSTEM = "system", "Sistema"
-
     class RecurrenceType(models.TextChoices):
         NONE = "none", "No se repite"
         DAILY = "daily", "Diario"
         WEEKLY = "weekly", "Semanal"
         MONTHLY = "monthly", "Mensual"
         YEARLY = "yearly", "Anual"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "Baja"
+        NORMAL = "normal", "Normal"
+        HIGH = "high", "Alta"
+        URGENT = "urgent", "Urgente"
 
     company = models.ForeignKey(
         "tenants.Company",
@@ -52,7 +61,7 @@ class CalendarEvent(models.Model):
     )
 
     title = models.CharField(max_length=180)
-    subtitle = models.CharField(max_length=180, blank=True)
+    subtitle = models.CharField(max_length=220, blank=True)
     description = models.TextField(blank=True)
 
     event_type = models.CharField(
@@ -62,7 +71,7 @@ class CalendarEvent(models.Model):
     )
 
     status = models.CharField(
-        max_length=20,
+        max_length=30,
         choices=Status.choices,
         default=Status.SCHEDULED,
     )
@@ -78,30 +87,24 @@ class CalendarEvent(models.Model):
         choices=Source.choices,
         default=Source.MANUAL,
     )
-
     source_id = models.PositiveIntegerField(null=True, blank=True)
-
-    # Ruta frontend para abrir el recurso relacionado
-    # Ej: /orders/1, /finance, /production
-    target_path = models.CharField(max_length=255, blank=True)
+    target_path = models.CharField(max_length=220, blank=True)
 
     start_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)
-
     start_time = models.TimeField(null=True, blank=True)
     end_time = models.TimeField(null=True, blank=True)
 
-    amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
 
     priority = models.CharField(
         max_length=20,
-        choices=[
-            ("low", "Baja"),
-            ("normal", "Normal"),
-            ("high", "Alta"),
-            ("urgent", "Urgente"),
-        ],
-        default="normal",
+        choices=Priority.choices,
+        default=Priority.NORMAL,
     )
 
     recurrence_type = models.CharField(
@@ -109,9 +112,7 @@ class CalendarEvent(models.Model):
         choices=RecurrenceType.choices,
         default=RecurrenceType.NONE,
     )
-
     recurrence_interval = models.PositiveIntegerField(default=1)
-
     recurrence_until = models.DateField(null=True, blank=True)
 
     active = models.BooleanField(default=True)
@@ -124,24 +125,59 @@ class CalendarEvent(models.Model):
         related_name="created_calendar_events",
     )
 
-    completed_at = models.DateTimeField(null=True, blank=True)
-    cancelled_at = models.DateTimeField(null=True, blank=True)
-
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["start_date", "start_time", "title"]
+        ordering = ["start_date", "start_time", "-created_at"]
         indexes = [
             models.Index(fields=["company", "start_date"]),
             models.Index(fields=["company", "event_type"]),
             models.Index(fields=["company", "status"]),
             models.Index(fields=["company", "area"]),
             models.Index(fields=["company", "source"]),
+            models.Index(fields=["company", "active"]),
         ]
 
     def __str__(self):
-        return f"{self.title} - {self.start_date}"
+        return f"{self.start_date} · {self.title}"
+
+    def clean(self):
+        if self.end_date and self.end_date < self.start_date:
+            raise ValidationError({
+                "end_date": "La fecha de fin no puede ser anterior a la fecha de inicio."
+            })
+
+        if self.recurrence_interval < 1:
+            raise ValidationError({
+                "recurrence_interval": "El intervalo de repetición debe ser mayor a cero."
+            })
+
+        if self.recurrence_type == self.RecurrenceType.NONE:
+            self.recurrence_until = None
+            self.recurrence_interval = 1
+
+        if self.recurrence_until and self.recurrence_until < self.start_date:
+            raise ValidationError({
+                "recurrence_until": "La fecha final de repetición no puede ser anterior al inicio."
+            })
+
+        if (
+            self.start_time
+            and self.end_time
+            and (not self.end_date or self.end_date == self.start_date)
+            and self.end_time <= self.start_time
+        ):
+            raise ValidationError({
+                "end_time": "La hora de fin debe ser posterior a la hora de inicio."
+            })
+
+    def save(self, *args, **kwargs):
+        if self.status == self.Status.CANCELLED:
+            self.active = False
+
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     @property
     def is_recurring(self):
@@ -149,21 +185,20 @@ class CalendarEvent(models.Model):
 
     @property
     def is_overdue(self):
-        if self.status in [
-            self.Status.COMPLETED,
-            self.Status.CANCELLED,
-        ]:
+        if not self.active:
+            return False
+
+        if self.status in [self.Status.COMPLETED, self.Status.CANCELLED]:
             return False
 
         return self.start_date < timezone.localdate()
 
-    def mark_completed(self):
-        self.status = self.Status.COMPLETED
-        self.completed_at = timezone.now()
-        self.save(update_fields=["status", "completed_at", "updated_at"])
+    @property
+    def effective_status(self):
+        if self.status in [self.Status.COMPLETED, self.Status.CANCELLED]:
+            return self.status
 
-    def cancel(self):
-        self.status = self.Status.CANCELLED
-        self.cancelled_at = timezone.now()
-        self.active = False
-        self.save(update_fields=["status", "cancelled_at", "active", "updated_at"])
+        if self.is_overdue:
+            return self.Status.OVERDUE
+
+        return self.status
