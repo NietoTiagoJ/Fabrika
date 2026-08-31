@@ -930,3 +930,535 @@ table {
     flex-direction: column;
   }
 }
+
+/* =========================================================
+   REPORTS FINAL RESPONSIVE FIX - 100% zoom + sidebar layout
+   Mantiene la estética actual pero elimina grillas rígidas,
+   paddings grandes y scroll horizontal general.
+========================================================= */
+
+:host,
+:host * {
+  box-sizing: border-box;
+}
+
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: #0f172a;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+.reports-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at top left, rgba(124, 58, 237, 0.06), transparent 34%),
+    linear-gradient(180deg, #fbfcff 0%, #f6f7fb 100%);
+}
+
+.reports-header,
+.filters-card,
+.summary-grid,
+.alerts-card,
+.reports-tabs,
+.reports-layout,
+.reports-footer {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* HEADER */
+.reports-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  margin: 0;
+}
+
+.reports-header > div:first-child {
+  min-width: 0;
+}
+
+.reports-header h1 {
+  margin: 0;
+  font-size: clamp(22px, 1.75vw, 28px);
+  line-height: 1.05;
+  font-weight: 950;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+
+.reports-header p {
+  margin: 7px 0 0;
+  max-width: 860px;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 750;
+}
+
+.header-actions {
+  align-self: start;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.primary-btn,
+.secondary-btn,
+.ghost-btn {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.small-outline-btn {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+/* STATES */
+.state-card,
+.error-card,
+.empty-state-box,
+.empty-mini {
+  margin-bottom: 0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+
+/* FILTERS */
+.filters-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 0;
+  border-radius: 16px;
+}
+
+.filter-group {
+  min-width: 0;
+  gap: 6px;
+}
+
+.filter-group label {
+  font-size: 11px;
+}
+
+.filter-group input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.filter-actions {
+  gap: 8px;
+  min-width: 0;
+}
+
+/* SUMMARY */
+.summary-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+.summary-card {
+  min-height: 78px;
+  padding: 12px;
+  border-radius: 15px;
+  overflow: hidden;
+}
+
+.summary-card span,
+.metric-card span {
+  font-size: 10px;
+  margin-bottom: 5px;
+}
+
+.summary-card strong {
+  font-size: 19px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.summary-card small,
+.metric-card small {
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+/* ALERTS */
+.alerts-card,
+.report-card {
+  border-radius: 16px;
+}
+
+.alerts-card,
+.report-card {
+  padding: 14px;
+}
+
+.section-head {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.section-head h2 {
+  font-size: 16px;
+}
+
+.section-head p {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.alerts-grid {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.alert-item {
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 10px;
+  padding: 11px;
+  border-radius: 14px;
+}
+
+.alert-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.alert-item strong {
+  font-size: 12px;
+}
+
+.alert-item p {
+  margin-top: 4px;
+  font-size: 10px;
+}
+
+/* TABS */
+.reports-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 7px;
+  padding: 8px;
+  margin-bottom: 0;
+  border-radius: 16px;
+}
+
+.reports-tabs button {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* MAIN REPORT GRID */
+.reports-layout {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 0;
+}
+
+.wide-card {
+  grid-column: span 3;
+}
+
+.metric-card {
+  min-height: 92px;
+  padding: 13px;
+}
+
+.metric-card strong {
+  font-size: 21px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+/* HEALTH / PROGRESS */
+.business-health-grid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.health-item {
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.health-title {
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.health-title span {
+  font-size: 11px;
+}
+
+.health-title strong {
+  font-size: 15px;
+}
+
+.health-item small {
+  margin-top: 8px;
+  font-size: 10px;
+}
+
+.progress-bar {
+  height: 7px;
+}
+
+/* QUICK ACTIONS */
+.quick-report-actions {
+  gap: 8px;
+}
+
+.quick-report-actions button {
+  min-height: 44px;
+  padding: 10px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.quick-report-actions button span {
+  font-size: 10px;
+}
+
+/* MONEY / METRICS */
+.money-grid,
+.accounts-grid,
+.colors-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.money-grid div,
+.account-card,
+.color-card {
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.money-grid span,
+.account-card span,
+.color-card span {
+  font-size: 10px;
+  margin-bottom: 5px;
+}
+
+.money-grid strong {
+  font-size: 16px;
+}
+
+.account-card strong,
+.color-card strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.account-card small,
+.color-card small {
+  margin-top: 5px;
+  font-size: 11px;
+}
+
+.vertical-metrics {
+  gap: 8px;
+}
+
+.vertical-metrics div {
+  padding: 10px;
+  border-radius: 12px;
+}
+
+.vertical-metrics span {
+  font-size: 11px;
+}
+
+.vertical-metrics strong {
+  font-size: 13px;
+}
+
+/* LISTS */
+.mini-list,
+.category-list {
+  gap: 8px;
+}
+
+.horizontal-list {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.mini-list-item,
+.category-item {
+  padding: 10px;
+  border-radius: 12px;
+}
+
+.mini-list-item span,
+.category-item span {
+  min-width: 0;
+  color: #475569;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.mini-list-item strong,
+.category-item strong {
+  min-width: 28px;
+  min-height: 24px;
+  font-size: 11px;
+}
+
+/* TABLES */
+.table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e8edf7;
+  border-radius: 14px;
+}
+
+table {
+  width: 100%;
+  min-width: 680px;
+}
+
+table th,
+table td {
+  padding: 10px 11px;
+  font-size: 11px;
+}
+
+/* ACTION CARD */
+.action-card {
+  gap: 12px;
+}
+
+.action-card h2 {
+  font-size: 16px;
+}
+
+.action-card p {
+  margin: 6px 0 12px;
+  font-size: 11px;
+}
+
+.action-icon {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+
+/* FOOTER */
+.reports-footer {
+  margin-top: 0;
+  padding: 12px 14px;
+  border-radius: 13px;
+  font-size: 10px;
+}
+
+@media (max-width: 1500px) {
+  .reports-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wide-card {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 1100px) {
+  .reports-header {
+    grid-template-columns: 1fr;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .reports-layout,
+  .summary-grid,
+  .alerts-grid,
+  .money-grid,
+  .accounts-grid,
+  .colors-grid,
+  .business-health-grid,
+  .horizontal-list {
+    grid-template-columns: 1fr;
+  }
+
+  .wide-card {
+    grid-column: span 1;
+  }
+
+  .section-head {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 760px) {
+  .primary-btn,
+  .secondary-btn,
+  .ghost-btn,
+  .small-outline-btn {
+    flex: 1 1 auto;
+  }
+
+  .filters-card {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-actions button {
+    width: 100%;
+  }
+
+  .action-card {
+    flex-direction: column;
+  }
+
+  table {
+    min-width: 620px;
+  }
+}

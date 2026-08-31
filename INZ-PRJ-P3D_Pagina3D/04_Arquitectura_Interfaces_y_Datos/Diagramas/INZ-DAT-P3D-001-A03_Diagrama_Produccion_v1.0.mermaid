@@ -1,0 +1,31 @@
+erDiagram
+    Company ||--o{ ProductionQueue : ""
+    Order   ||--o{ ProductionQueue : ""
+    ProductionQueue ||--o{ ProductionJob : ""
+    ProductionQueue ||--o{ ProductionEvent : "bitácora"
+    ProductionQueue ||--o{ QualityCheck : ""
+    ProductionQueue ||--o{ ProductionConsumption : ""
+    ProductionQueue ||--o{ ProductionFailure : ""
+    ProductionQueue ||--o| ProductionQueue : "reimpresión de"
+    ProductionJob ||--o{ ProductionMaterialReservation : ""
+    ProductionJob ||--o{ ProductionFailure : ""
+    ProductionJob ||--o| ProductionJob : "depende de"
+    ProductionMaterialReservation ||--o{ ProductionConsumption : ""
+    Inventory ||--o{ ProductionMaterialReservation : "reserva"
+    Inventory ||--o{ ProductionConsumption : "consume"
+    Printer   ||--o{ ProductionJob : "ejecuta"
+    ProductBOM ||--o{ ProductionQueue : "receta"
+
+    ProductionQueue {
+        string code
+        enum   status "12 estados"
+        dec    quantity_planned
+        dec    total_real_cost
+        string idempotency_key
+    }
+    ProductionJob {
+        enum status "12 estados"
+        enum job_type "print/design/postprocess/..."
+        int  actual_print_minutes
+        dec  wasted_material_quantity
+    }

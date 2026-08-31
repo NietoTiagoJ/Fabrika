@@ -34,6 +34,10 @@ urlpatterns = [
         name="token_obtain_pair",
     ),
     path(
+        "api/commercial-contacts/",
+        include("commercial_contacts.urls")
+    ),
+    path(
         "api/auth/refresh/",
         TokenRefreshView.as_view(),
         name="token_refresh",

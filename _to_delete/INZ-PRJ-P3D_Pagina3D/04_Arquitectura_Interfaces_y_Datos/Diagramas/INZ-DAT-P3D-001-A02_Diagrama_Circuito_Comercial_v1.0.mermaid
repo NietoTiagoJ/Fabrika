@@ -1,0 +1,31 @@
+erDiagram
+    Company ||--o{ Client : ""
+    Company ||--o{ Quote : ""
+    Company ||--o{ Order : ""
+    Client  ||--o{ Quote : ""
+    Client  ||--o{ Order : ""
+    Quote   ||--o| Order : "se convierte en"
+    Quote   ||--o{ QuoteExtra : ""
+    Quote   ||--o{ QuoteVersion : ""
+    Quote   ||--o{ QuoteAttachment : ""
+    Order   ||--o{ OrderItem : ""
+    Order   ||--o{ OrderExtra : ""
+    Order   ||--o{ OrderPayment : ""
+    Order   ||--o{ OrderStatusHistory : ""
+    Order   ||--o{ OrderAttachment : ""
+    Client  ||--o{ ClientContact : ""
+    OrderItem ||--o{ ProductionQueue : "dispara"
+    OrderPayment ||--o| FinancialMovement : "sincroniza"
+
+    Order {
+        string order_number "unique GLOBAL - debe pasar a per-tenant"
+        enum   status "draft/pending/approved/in_production/ready/delivered/cancelled"
+        enum   payment_status "pending/partial/paid/overdue/cancelled"
+        dec    final_price
+        dec    paid_amount
+        string idempotency_key
+    }
+    OrderItem {
+        enum status "pending/approved/production_pending/in_production/ready/delivered/cancelled"
+        bool requires_production
+    }

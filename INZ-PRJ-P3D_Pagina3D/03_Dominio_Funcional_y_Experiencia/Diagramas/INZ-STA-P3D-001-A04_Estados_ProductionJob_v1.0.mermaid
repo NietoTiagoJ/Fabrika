@@ -1,0 +1,25 @@
+stateDiagram-v2
+    [*] --> pending
+    pending --> scheduled : programar
+    scheduled --> assigned : asignar operario
+    assigned --> ready : dependencias cumplidas
+    ready --> in_progress : iniciar
+    in_progress --> paused : pausar
+    paused --> in_progress : reanudar
+    in_progress --> blocked : bloquear con motivo
+    blocked --> in_progress : desbloquear
+    in_progress --> waiting_material
+    waiting_material --> in_progress
+    in_progress --> waiting_approval
+    waiting_approval --> in_progress
+    in_progress --> finished
+    in_progress --> failed : reportar falla
+    failed --> [*]
+    finished --> [*]
+    pending --> cancelled
+    cancelled --> [*]
+
+    note right of in_progress
+        Un job de tipo print exige impresora asignada.
+        No puede iniciar con dependencias sin finalizar.
+    end note

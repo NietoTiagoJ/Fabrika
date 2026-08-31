@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 268" role="img" aria-label="Máquina de estados especificada para Order: draft, pending, approved, in_production, ready, delivered, con cancelación desde los estados intermedios.">
+<style>
+  text{font-family:"IBM Plex Sans",Helvetica,Arial,sans-serif}
+  .sv-box{fill:#F6F8F9;stroke:#0F161C;stroke-width:1.2}
+  .sv-box-off{fill:none;stroke:#69767F;stroke-width:1.2;stroke-dasharray:5 4;opacity:.65}
+  .sv-box-on{fill:#DCEFF0;stroke:#00707C;stroke-width:1.6}
+  .sv-box-end{fill:none;stroke:#0F161C;stroke-width:1.2}
+  .sv-t{fill:#0F161C;font-size:12px}
+  .sv-t-s{fill:#69767F;font-family:monospace;font-size:10px}
+  .sv-t-a{fill:#00707C;font-size:12px;font-weight:600}
+  .sv-t-c{fill:#B32338;font-family:monospace;font-size:10.5px;font-weight:600}
+  .sv-lane{fill:#69767F;font-family:monospace;font-size:10px;font-weight:600;letter-spacing:.16em}
+  .sv-ln{stroke:#0F161C;stroke-width:1.2;fill:none}
+  .sv-ln-c{stroke:#B32338;stroke-width:1.8;fill:none}
+  .sv-ln-soft{stroke:#69767F;stroke-width:1;fill:none;stroke-dasharray:4 4;opacity:.7}
+  .sv-fill{fill:#0F161C}
+  .sv-fill-c{fill:#B32338}
+</style>
+
+      <defs>
+        <marker id="ar2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L8 4 L0 8 z" class="sv-fill"/>
+        </marker>
+      </defs>
+
+      <rect x="14"  y="52" width="112" height="44" rx="2" class="sv-box"/>
+      <text x="70"  y="79"  class="sv-t" text-anchor="middle">draft</text>
+      <rect x="154" y="52" width="112" height="44" rx="2" class="sv-box"/>
+      <text x="210" y="79"  class="sv-t" text-anchor="middle">pending</text>
+      <rect x="294" y="52" width="112" height="44" rx="2" class="sv-box"/>
+      <text x="350" y="79"  class="sv-t" text-anchor="middle">approved</text>
+      <rect x="434" y="52" width="112" height="44" rx="2" class="sv-box"/>
+      <text x="490" y="79"  class="sv-t" text-anchor="middle">in_production</text>
+      <rect x="574" y="52" width="112" height="44" rx="2" class="sv-box-on"/>
+      <text x="630" y="79"  class="sv-t-a" text-anchor="middle">ready</text>
+      <rect x="714" y="52" width="112" height="44" rx="2" class="sv-box-end"/>
+      <text x="770" y="79"  class="sv-t" text-anchor="middle">delivered</text>
+
+      <line x1="126" y1="74" x2="150" y2="74" class="sv-ln" marker-end="url(#ar2)"/>
+      <text x="138" y="42" class="sv-t-s" text-anchor="middle">enviar</text>
+      <line x1="266" y1="74" x2="290" y2="74" class="sv-ln" marker-end="url(#ar2)"/>
+      <text x="278" y="42" class="sv-t-s" text-anchor="middle">aprobar</text>
+      <line x1="406" y1="74" x2="430" y2="74" class="sv-ln" marker-end="url(#ar2)"/>
+      <text x="418" y="42" class="sv-t-s" text-anchor="middle">a producción</text>
+      <line x1="546" y1="74" x2="570" y2="74" class="sv-ln" marker-end="url(#ar2)"/>
+      <text x="558" y="42" class="sv-t-s" text-anchor="middle">cerrar</text>
+      <line x1="686" y1="74" x2="710" y2="74" class="sv-ln" marker-end="url(#ar2)"/>
+      <text x="698" y="42" class="sv-t-s" text-anchor="middle">entregar</text>
+
+      <path d="M350 48 C 350 14, 630 14, 630 46" class="sv-ln" marker-end="url(#ar2)"/>
+      <text x="490" y="14" class="sv-t-s" text-anchor="middle">sin producción requerida</text>
+
+      <rect x="364" y="176" width="152" height="44" rx="2" class="sv-box-end"/>
+      <text x="440" y="203" class="sv-t" text-anchor="middle">cancelled</text>
+      <path d="M210 96 C 210 150, 380 150, 392 172" class="sv-ln-soft"/>
+      <path d="M350 96 C 350 140, 415 148, 420 172" class="sv-ln-soft"/>
+      <path d="M490 96 C 490 140, 462 148, 458 172" class="sv-ln-soft"/>
+      <path d="M630 96 C 630 150, 500 150, 488 172" class="sv-ln-soft"/>
+      <text x="440" y="240" class="sv-t-s" text-anchor="middle">cancelar exige motivo desde in_production y ready</text>
+
+      <rect x="574" y="112" width="292" height="46" rx="2" class="sv-box-on" opacity=".55"/>
+      <text x="590" y="131" class="sv-t-a">Guarda de ready</text>
+      <text x="590" y="147" class="sv-t-s">ninguna ProductionQueue abierta</text>
+    </svg>

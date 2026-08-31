@@ -949,3 +949,602 @@ table {
     }
   }
 }
+
+/* =========================================================
+   RESPONSIVE NORMALIZATION — Printers / Pagina3D
+   Ajuste final para layout con sidebar variable y zoom 100%.
+   Mantiene HTML/TS, corrige tamaños, grillas y overflow.
+========================================================= */
+
+:host,
+:host * {
+  box-sizing: border-box;
+}
+
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.printers-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at top left, rgba(124, 58, 237, 0.055), transparent 34%),
+    linear-gradient(180deg, #fbfcff 0%, #f6f7fb 100%);
+}
+
+.printers-page,
+.panel-card,
+.kpi-card,
+.status-card,
+.machine-line,
+.simple-row,
+.warning-item,
+.drawer-shell,
+.drawer-body,
+.drawer-card,
+.form-grid,
+.inline-form,
+.readonly-grid,
+.table-wrapper {
+  min-width: 0;
+}
+
+/* HEADER */
+.printers-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  margin: 0;
+}
+
+.printers-header > div:first-child {
+  min-width: 0;
+}
+
+.printers-header h1 {
+  margin: 4px 0 0;
+  font-size: clamp(23px, 1.85vw, 28px);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.printers-header p {
+  margin: 7px 0 0;
+  max-width: 860px;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 750;
+}
+
+.eyebrow,
+.drawer-mode {
+  height: auto;
+  min-height: 22px;
+  padding: 4px 8px;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.header-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* BUTTONS */
+.primary-btn,
+.secondary-btn,
+.small-outline-btn {
+  height: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  padding: 0 13px;
+  font-size: 12px;
+}
+
+.tiny-btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 11px;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+/* STATES */
+.error-card {
+  margin-bottom: 0;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.error-card.compact {
+  margin: 12px 14px 0;
+  padding: 10px 12px;
+}
+
+.empty-box {
+  padding: 13px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+/* KPIS */
+.kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+.kpi-card {
+  min-height: 82px;
+  padding: 12px 13px;
+  border-radius: 15px;
+}
+
+.kpi-card span {
+  font-size: 10px;
+  margin-bottom: 6px;
+}
+
+.kpi-card strong {
+  font-size: 21px;
+}
+
+.kpi-card small {
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+/* TABS */
+.printers-tabs {
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: 0;
+  border-radius: 14px;
+}
+
+.printers-tabs button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+/* PANELS */
+.panel-card {
+  padding: 14px;
+  border-radius: 16px;
+}
+
+.panel-head {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.panel-head h2 {
+  font-size: 16px;
+}
+
+.panel-head p {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.overview-grid {
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  gap: 12px;
+}
+
+.status-summary {
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.status-card {
+  min-height: 68px;
+  padding: 10px;
+  border-radius: 13px;
+}
+
+.status-card span {
+  margin-bottom: 5px;
+  font-size: 10px;
+}
+
+.status-card strong {
+  font-size: 20px;
+}
+
+.compact-list,
+.simple-stack {
+  gap: 8px;
+}
+
+.machine-line,
+.simple-row,
+.warning-item {
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+}
+
+.machine-line {
+  grid-template-columns: minmax(0, 1.25fr) auto minmax(105px, 130px);
+}
+
+.simple-row,
+.warning-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.warning-item {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.machine-line strong,
+.simple-row strong,
+.warning-item strong {
+  font-size: 12px;
+}
+
+.machine-line span,
+.machine-line small,
+.simple-row span,
+.simple-row small,
+.warning-item span,
+.warning-item small {
+  font-size: 10px;
+}
+
+.maintenance-mini {
+  min-width: 0;
+}
+
+.maintenance-mini b,
+.maintenance-mini small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* FILTERS / TABLES */
+.filters-row,
+.filters-row.filters-wide {
+  grid-template-columns: minmax(180px, 1.2fr) repeat(3, minmax(120px, 0.75fr)) auto;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filters-row input,
+.filters-row select {
+  height: 36px;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+  border-radius: 14px;
+}
+
+table {
+  min-width: 860px;
+}
+
+table th,
+table td {
+  padding: 10px 11px;
+}
+
+table th {
+  font-size: 10px;
+}
+
+table td {
+  font-size: 12px;
+}
+
+table td strong {
+  font-size: 12px;
+}
+
+table td small {
+  font-size: 10px;
+}
+
+.status-badge,
+.active-pill {
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 10px;
+}
+
+.progress-cell {
+  min-width: 120px;
+}
+
+.progress-track {
+  height: 7px;
+}
+
+/* DRAWER */
+.drawer-backdrop {
+  z-index: 950;
+}
+
+.drawer-shell {
+  width: min(620px, 100vw);
+}
+
+.drawer-head {
+  padding: 16px 18px;
+  gap: 12px;
+}
+
+.drawer-head h2 {
+  margin-top: 5px;
+  font-size: 20px;
+}
+
+.drawer-head p {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+.close-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 11px;
+  font-size: 22px;
+}
+
+.drawer-body {
+  padding: 16px 18px 18px;
+}
+
+.drawer-summary {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.summary-card {
+  padding: 10px;
+  border-radius: 13px;
+}
+
+.summary-card span {
+  font-size: 10px;
+  margin-bottom: 5px;
+}
+
+.summary-card strong {
+  font-size: 14px;
+}
+
+.form-grid {
+  gap: 10px;
+}
+
+.form-grid label {
+  gap: 6px;
+}
+
+.form-grid label span {
+  font-size: 11px;
+}
+
+.form-grid input,
+.form-grid select {
+  height: 36px;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.form-grid textarea {
+  min-height: 78px;
+  border-radius: 11px;
+  padding: 10px;
+  font-size: 12px;
+}
+
+.form-section {
+  margin-top: 6px;
+  padding-top: 10px;
+}
+
+.form-section h3 {
+  font-size: 13px;
+}
+
+.check-line {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.check-line input {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+.drawer-actions {
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.drawer-extra-grid {
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.drawer-card {
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.drawer-card h3,
+.mini-head h3 {
+  font-size: 13px;
+}
+
+.inline-form,
+.inline-form.hours-form {
+  grid-template-columns: minmax(110px, 150px) minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.inline-form.hours-form {
+  grid-template-columns: 90px 110px minmax(0, 1fr) auto auto;
+}
+
+.inline-form input,
+.inline-form select {
+  height: 34px;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.drawer-history-row {
+  padding: 8px 0;
+}
+
+.drawer-history-row span,
+.drawer-history-row strong {
+  font-size: 11px;
+}
+
+.readonly-grid {
+  gap: 10px;
+}
+
+.readonly-grid div {
+  padding: 12px;
+  border-radius: 13px;
+}
+
+.readonly-grid div span {
+  font-size: 10px;
+  margin-bottom: 5px;
+}
+
+.readonly-grid div strong {
+  font-size: 12px;
+}
+
+/* BREAKPOINTS REALES CON SIDEBAR */
+@media (max-width: 1320px) {
+  .overview-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .printers-header {
+    grid-template-columns: 1fr;
+  }
+
+  .header-actions {
+    justify-content: flex-start;
+  }
+
+  .filters-row,
+  .filters-row.filters-wide {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  .filters-row button {
+    width: fit-content;
+  }
+
+  .machine-line,
+  .simple-row,
+  .warning-item {
+    grid-template-columns: 1fr;
+  }
+
+  .maintenance-mini {
+    text-align: left;
+  }
+
+  .inline-form,
+  .inline-form.hours-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 980px) {
+  .printers-page {
+    gap: 12px;
+  }
+
+  .header-actions,
+  .drawer-actions {
+    align-items: stretch;
+  }
+
+  .header-actions button,
+  .drawer-actions button {
+    flex: 1 1 150px;
+  }
+
+  .drawer-shell {
+    width: 100vw;
+  }
+
+  .form-grid,
+  .readonly-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .full-field {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .primary-btn,
+  .secondary-btn,
+  .small-outline-btn {
+    width: 100%;
+  }
+
+  .kpi-grid,
+  .status-summary,
+  .drawer-summary {
+    grid-template-columns: 1fr;
+  }
+}

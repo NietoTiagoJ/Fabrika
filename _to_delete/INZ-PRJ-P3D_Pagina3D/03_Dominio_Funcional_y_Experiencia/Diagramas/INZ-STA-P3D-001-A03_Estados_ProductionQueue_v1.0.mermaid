@@ -1,0 +1,28 @@
+stateDiagram-v2
+    [*] --> pending
+    pending --> planned : confirmar planificación
+    pending --> cancelled
+    planned --> materials_reserved : confirmar materiales
+    planned --> cancelled
+    materials_reserved --> in_progress : iniciar
+    materials_reserved --> cancelled
+    in_progress --> on_hold : pausar
+    on_hold --> in_progress : reanudar
+    in_progress --> postprocess : si aplica
+    in_progress --> quality_check
+    in_progress --> failed
+    postprocess --> quality_check
+    quality_check --> finished : calidad aprobada
+    quality_check --> partially_finished : parcial
+    quality_check --> failed : calidad rechazada
+    partially_finished --> finished
+    failed --> [*]
+    finished --> [*]
+    cancelled --> [*]
+
+    note right of finished
+        Reglas de cierre:
+        1. QualityCheck con result=approved
+        2. Sin jobs abiertos
+        3. Sin reservas de material abiertas
+    end note

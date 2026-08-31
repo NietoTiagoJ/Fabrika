@@ -1,0 +1,24 @@
+stateDiagram-v2
+    [*] --> draft
+    draft --> pending : enviar
+    draft --> cancelled
+    pending --> approved : aprobar
+    pending --> cancelled
+    approved --> in_production : enviar a producción
+    approved --> ready : sin producción requerida
+    approved --> cancelled
+    in_production --> ready : todas las producciones cerradas
+    in_production --> cancelled : requiere motivo
+    ready --> delivered : entregar
+    ready --> cancelled : requiere motivo
+    delivered --> [*]
+    cancelled --> [*]
+
+    note right of ready
+        Bloqueo: no se puede pasar a ready
+        si queda alguna ProductionQueue abierta
+    end note
+    note right of delivered
+        Estado terminal. Sin marcha atrás.
+        El pago sincroniza finanzas.
+    end note

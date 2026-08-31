@@ -24,11 +24,12 @@ export const routes: Routes = [
     redirectTo: 'login',
     pathMatch: 'full',
   },
-  
+
   {
     path: 'login',
     component: Login,
   },
+
   {
     path: '',
     component: DashboardLayout,
@@ -41,40 +42,17 @@ export const routes: Routes = [
         path: 'orders',
         component: Orders,
       },
-
-      {
-        path: 'employees',
-        component: Employees,
-      },
       {
         path: 'quotes',
         component: Quotes,
       },
-
-      {
-        path: 'calendar',
-        component: Calendar,
-      },
-
       {
         path: 'production',
         component: Production,
       },
       {
-        path: 'clients',
-        component: Clients,
-      },
-      {
-        path: 'clients/:id',
-        component: ClientDetail,
-      },
-      {
         path: 'materials',
         component: Materials,
-      },
-      {
-        path: 'reports',
-        component: Reports,
       },
       {
         path: 'printers',
@@ -85,6 +63,26 @@ export const routes: Routes = [
         component: Finance,
       },
       {
+        path: 'calendar',
+        component: Calendar,
+      },
+      {
+        path: 'clients',
+        component: Clients,
+      },
+      {
+        path: 'clients/:id',
+        component: ClientDetail,
+      },
+      {
+        path: 'employees',
+        component: Employees,
+      },
+      {
+        path: 'reports',
+        component: Reports,
+      },
+      {
         path: 'settings',
         component: Settings,
       },
@@ -92,10 +90,11 @@ export const routes: Routes = [
         path: 'commercial/create',
         loadComponent: () =>
           import('./pages/commercial-create/commercial-create')
-            .then(m => m.CommercialCreate),
+            .then((m) => m.CommercialCreate),
       },
     ],
   },
+
   {
     path: '**',
     redirectTo: 'login',

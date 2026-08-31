@@ -718,6 +718,15 @@ class FinancialMovement(models.Model):
     # Relaciones con módulos del sistema
     # ----------------------------
 
+    commercial_contact = models.ForeignKey(
+        "commercial_contacts.CommercialContact",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="financial_movements",
+        help_text="Contacto comercial asociado al movimiento: proveedor, servicio, acreedor, profesional, etc.",
+    )
+
     client = models.ForeignKey(
         "clients.Client",
         on_delete=models.SET_NULL,

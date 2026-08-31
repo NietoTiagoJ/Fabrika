@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 306" role="img" aria-label="Comparación del camino de una consulta: hoy solo existe un control de aislamiento, escrito a mano en 67 querysets; después existen cuatro controles superpuestos.">
+<style>
+  text{font-family:"IBM Plex Sans",Helvetica,Arial,sans-serif}
+  .sv-box{fill:#F6F8F9;stroke:#0F161C;stroke-width:1.2}
+  .sv-box-off{fill:none;stroke:#69767F;stroke-width:1.2;stroke-dasharray:5 4;opacity:.65}
+  .sv-box-on{fill:#DCEFF0;stroke:#00707C;stroke-width:1.6}
+  .sv-box-end{fill:none;stroke:#0F161C;stroke-width:1.2}
+  .sv-t{fill:#0F161C;font-size:12px}
+  .sv-t-s{fill:#69767F;font-family:monospace;font-size:10px}
+  .sv-t-a{fill:#00707C;font-size:12px;font-weight:600}
+  .sv-t-c{fill:#B32338;font-family:monospace;font-size:10.5px;font-weight:600}
+  .sv-lane{fill:#69767F;font-family:monospace;font-size:10px;font-weight:600;letter-spacing:.16em}
+  .sv-ln{stroke:#0F161C;stroke-width:1.2;fill:none}
+  .sv-ln-c{stroke:#B32338;stroke-width:1.8;fill:none}
+  .sv-ln-soft{stroke:#69767F;stroke-width:1;fill:none;stroke-dasharray:4 4;opacity:.7}
+  .sv-fill{fill:#0F161C}
+  .sv-fill-c{fill:#B32338}
+</style>
+
+      <defs>
+        <marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L8 4 L0 8 z" class="sv-fill"/>
+        </marker>
+        <marker id="arc" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L8 4 L0 8 z" class="sv-fill-c"/>
+        </marker>
+      </defs>
+
+      <text x="14" y="20" class="sv-lane">HOY</text>
+      <rect x="14"  y="38" width="104" height="46" rx="2" class="sv-box-end"/>
+      <text x="66"  y="61" class="sv-t" text-anchor="middle">Request</text>
+      <text x="66"  y="75" class="sv-t-s" text-anchor="middle">usuario de A</text>
+
+      <rect x="150" y="38" width="124" height="46" rx="2" class="sv-box-off"/>
+      <text x="212" y="58" class="sv-t" text-anchor="middle" opacity=".6">Middleware</text>
+      <text x="212" y="73" class="sv-t-c" text-anchor="middle">NO EXISTE</text>
+
+      <rect x="300" y="38" width="124" height="46" rx="2" class="sv-box-off"/>
+      <text x="362" y="58" class="sv-t" text-anchor="middle" opacity=".6">Manager</text>
+      <text x="362" y="73" class="sv-t-c" text-anchor="middle">NO EXISTE</text>
+
+      <rect x="450" y="38" width="124" height="46" rx="2" class="sv-box"/>
+      <text x="512" y="56" class="sv-t" text-anchor="middle">get_queryset()</text>
+      <text x="512" y="71" class="sv-t-s" text-anchor="middle">×67, a mano</text>
+
+      <rect x="600" y="38" width="124" height="46" rx="2" class="sv-box-off"/>
+      <text x="662" y="58" class="sv-t" text-anchor="middle" opacity=".6">RLS Postgres</text>
+      <text x="662" y="73" class="sv-t-c" text-anchor="middle">NO EXISTE</text>
+
+      <rect x="750" y="38" width="116" height="46" rx="2" class="sv-box-end"/>
+      <text x="808" y="61" class="sv-t" text-anchor="middle">Datos</text>
+      <text x="808" y="75" class="sv-t-s" text-anchor="middle">A + B + C…</text>
+
+      <line x1="118" y1="61" x2="146" y2="61" class="sv-ln-soft"/>
+      <line x1="274" y1="61" x2="296" y2="61" class="sv-ln-soft"/>
+      <line x1="424" y1="61" x2="446" y2="61" class="sv-ln" marker-end="url(#ar)"/>
+      <line x1="574" y1="61" x2="596" y2="61" class="sv-ln-soft"/>
+      <line x1="724" y1="61" x2="746" y2="61" class="sv-ln" marker-end="url(#ar)"/>
+
+      <path d="M66 88 C 66 126, 808 126, 808 92" class="sv-ln-c" marker-end="url(#arc)"/>
+      <text x="437" y="122" class="sv-t-c" text-anchor="middle">el endpoint sin filtro devuelve todas las empresas</text>
+
+      <line x1="14" y1="152" x2="866" y2="152" class="sv-ln-soft"/>
+
+      <text x="14" y="180" class="sv-lane">DESPUÉS</text>
+      <rect x="14"  y="198" width="104" height="46" rx="2" class="sv-box-end"/>
+      <text x="66"  y="221" class="sv-t" text-anchor="middle">Request</text>
+      <text x="66"  y="235" class="sv-t-s" text-anchor="middle">usuario de A</text>
+
+      <rect x="150" y="198" width="124" height="46" rx="2" class="sv-box-on"/>
+      <text x="212" y="217" class="sv-t-a" text-anchor="middle">Middleware</text>
+      <text x="212" y="232" class="sv-t-s" text-anchor="middle">fija el tenant</text>
+
+      <rect x="300" y="198" width="124" height="46" rx="2" class="sv-box-on"/>
+      <text x="362" y="217" class="sv-t-a" text-anchor="middle">Manager</text>
+      <text x="362" y="232" class="sv-t-s" text-anchor="middle">falla cerrado</text>
+
+      <rect x="450" y="198" width="124" height="46" rx="2" class="sv-box-on"/>
+      <text x="512" y="217" class="sv-t-a" text-anchor="middle">Serializer</text>
+      <text x="512" y="232" class="sv-t-s" text-anchor="middle">FK y company</text>
+
+      <rect x="600" y="198" width="124" height="46" rx="2" class="sv-box-on"/>
+      <text x="662" y="217" class="sv-t-a" text-anchor="middle">RLS Postgres</text>
+      <text x="662" y="232" class="sv-t-s" text-anchor="middle">el motor rechaza</text>
+
+      <rect x="750" y="198" width="116" height="46" rx="2" class="sv-box-end"/>
+      <text x="808" y="221" class="sv-t" text-anchor="middle">Datos</text>
+      <text x="808" y="235" class="sv-t-s" text-anchor="middle">solo A</text>
+
+      <line x1="118" y1="221" x2="146" y2="221" class="sv-ln" marker-end="url(#ar)"/>
+      <line x1="274" y1="221" x2="296" y2="221" class="sv-ln" marker-end="url(#ar)"/>
+      <line x1="424" y1="221" x2="446" y2="221" class="sv-ln" marker-end="url(#ar)"/>
+      <line x1="574" y1="221" x2="596" y2="221" class="sv-ln" marker-end="url(#ar)"/>
+      <line x1="724" y1="221" x2="746" y2="221" class="sv-ln" marker-end="url(#ar)"/>
+
+      <text x="440" y="278" class="sv-t" text-anchor="middle" opacity=".8">cuatro controles independientes: cualquiera de ellos, solo, detiene la fuga</text>
+    </svg>

@@ -1,0 +1,14 @@
+stateDiagram-v2
+    [*] --> pending
+    pending --> approved : con la aprobación del pedido
+    pending --> cancelled
+    approved --> production_pending : requires_production
+    approved --> ready : sin producción
+    approved --> cancelled
+    production_pending --> in_production : la cola arranca
+    in_production --> ready : la cola cierra
+    in_production --> cancelled
+    ready --> delivered
+    ready --> cancelled
+    delivered --> [*]
+    cancelled --> [*]

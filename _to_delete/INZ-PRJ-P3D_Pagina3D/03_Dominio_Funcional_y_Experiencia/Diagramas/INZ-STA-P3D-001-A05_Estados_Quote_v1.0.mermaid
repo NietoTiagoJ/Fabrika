@@ -1,0 +1,16 @@
+stateDiagram-v2
+    [*] --> draft
+    draft --> sent : enviar al cliente
+    draft --> cancelled
+    sent --> viewed : el cliente abre
+    sent --> expired : vence la validez
+    sent --> approved
+    sent --> rejected
+    viewed --> approved
+    viewed --> rejected
+    viewed --> expired
+    approved --> converted : genera pedido
+    rejected --> [*]
+    expired --> [*]
+    converted --> [*]
+    cancelled --> [*]

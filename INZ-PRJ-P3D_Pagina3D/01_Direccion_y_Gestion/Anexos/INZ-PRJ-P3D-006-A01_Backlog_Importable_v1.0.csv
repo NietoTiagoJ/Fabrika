@@ -1,0 +1,101 @@
+﻿ID;Titulo;Area;AreaNombre;Sprint;Responsable;Puntos;Depende_de;Seguridad;Hito;Criticidad;Desbloquea;Ruta_apertura;Ruta_cobro;Referencia;Estado
+P3D-001;Rotar SECRET_KEY y contraseña de base de datos;SEC;Seguridad;1;D1;2;;si;;core;5;;;C-07;Por hacer
+P3D-002;Partir la configuración por entorno y sacar los secretos a variables;SEC;Seguridad;1;D1;3;P3D-001;si;;core;4;;;C-07;Por hacer
+P3D-003;DEBUG en falso, hosts permitidos, cabeceras de seguridad y HTTPS forzado;SEC;Seguridad;1;D1;2;P3D-002;si;;core;0;;;C-07;Por hacer
+P3D-004;Activar transacción por request y registro de eventos estructurado;BACK;Backend;1;D1;2;P3D-002;;;flex;0;;;A-03;Por hacer
+P3D-005;Modelo base y manager con alcance de empresa;DATA;Datos;1;D1;5;;si;;core;51;si;si;C-04;Por hacer
+P3D-006;Middleware de empresa activa con contexto de request;BACK;Backend;1;D1;3;P3D-005;si;;core;50;si;si;C-04;Por hacer
+P3D-007;Serializer base: campo empresa de solo lectura y claves foráneas acotadas;SEC;Seguridad;1;D1;5;P3D-006;si;;core;43;si;si;C-02 · C-03;Por hacer
+P3D-008;Conjunto de vistas base con alta y modificación forzadas a la empresa;SEC;Seguridad;1;D1;3;P3D-007;si;;core;42;si;si;C-03;Por hacer
+P3D-009;Lista negra de tokens, expiración a 30 minutos y cierre de sesión;SEC;Seguridad;1;D1;3;P3D-002;si;;core;0;;;C-08;Por hacer
+P3D-010;Límite de peticiones por ámbito y bloqueo por intentos fallidos;SEC;Seguridad;1;D1;3;P3D-002;si;;core;0;;;C-09;Por hacer
+P3D-011;Migrar contactos comerciales: cierra la fuga total entre empresas;SEC;Seguridad;1;D2;3;P3D-008;si;;core;1;;;C-01;Por hacer
+P3D-012;Corregir el conjunto de vistas de personas de contacto (modelo incorrecto);BACK;Backend;1;D2;1;P3D-011;;;flex;0;;;M-08;Por hacer
+P3D-013;Migrar producción: cola y sus seis derivados con empresa denormalizada;DATA;Datos;1;D2;8;P3D-008;si;;core;2;;;C-02 · D-011;Por hacer
+P3D-014;Migrar pedidos y presupuestos con sus derivados;DATA;Datos;1;D2;8;P3D-008;si;;core;2;;;C-04;Por hacer
+P3D-015;Paginación por defecto y serializers de listado livianos;BACK;Backend;1;D2;5;;;;flex;0;;;A-01;Por hacer
+P3D-016;Índices compuestos en los diez modelos de mayor volumen;DATA;Datos;1;D2;3;P3D-013 P3D-014;;;flex;1;;;A-06;Por hacer
+P3D-017;Generar y revisar a mano la migración faltante de calendario;DATA;Datos;1;D2;2;;;;flex;0;;;A-10;Por hacer
+P3D-018;Base de pruebas: pytest, fábricas y escenario de dos empresas;QA;Calidad;1;D3;3;;;;core;14;si;si;A-05;Por hacer
+P3D-019;Suite de aislamiento que recorre el router automáticamente;QA;Calidad;1;D3;5;P3D-018 P3D-008;si;;core;8;si;si;A-05 · C-04;Por hacer
+P3D-020;Integración continua: pruebas, linter, migraciones y verificación de despliegue;INFRA;Infraestructura;1;D3;3;P3D-018;;;core;12;si;si;B-06;Por hacer
+P3D-021;Proyecto de front nuevo y cliente de API generado desde el esquema;FRONT;Frontend;1;D3;5;;;;flex;0;;;;Por hacer
+P3D-022;Sistema de diseño en código: tokens, tipografía y componentes;FRONT;Frontend;1;D3;8;P3D-023;;;flex;9;;;;Por hacer
+P3D-023;Identidad visual y librería de componentes;DIS;Diseño;1;DIS;8;;;;flex;12;;;;Por hacer
+P3D-024;Diseño de ingreso y estructura de navegación;DIS;Diseño;1;DIS;3;P3D-023;;;flex;8;;;;Por hacer
+P3D-025;Estructura de aplicación: navegación, perfil y selector de empresa;FRONT;Frontend;1;D3;5;P3D-022 P3D-024;;;flex;6;;;;Por hacer
+P3D-026;Primer contacto con el abogado y encargo de instrumentos;LEG;Legal;1;ADM;2;;;si;hito;20;si;si;R-09;Por hacer
+P3D-027;Redactar el acuerdo de confidencialidad para validadores;LEG;Legal;1;ADM;3;P3D-026;;;core;9;si;si;D-010;Por hacer
+P3D-028;Redactar el consentimiento de tratamiento de datos;LEG;Legal;1;ADM;3;P3D-026;;;core;9;si;si;D-010;Por hacer
+P3D-029;Redactar las condiciones del programa de validación;LEG;Legal;1;ADM;2;P3D-026;;;core;9;si;si;D-010;Por hacer
+P3D-030;Incorporar la copia controlada de la norma al expediente;ADM;Gestión;1;ADM;1;;;;flex;0;;;DIV-003;Por hacer
+P3D-031;Modelo de pertenencia usuario-empresa-rol y migración desde el vínculo actual;SEC;Seguridad;2;D1;5;P3D-008;si;;core;25;si;si;C-06;Por hacer
+P3D-032;Permisos declarativos aplicados a los más de sesenta conjuntos de vistas;SEC;Seguridad;2;D1;8;P3D-031;si;;core;9;si;si;C-06;Por hacer
+P3D-033;Eliminar las seis vías de acceso por superusuario;SEC;Seguridad;2;D1;2;P3D-031;si;;core;0;;;C-05;Por hacer
+P3D-034;Invitaciones de usuario por correo y gestión de miembros;BACK;Backend;2;D1;3;P3D-031;;;flex;0;;;;Por hacer
+P3D-035;Modelo de auditoría con índices y particionado;SEC;Seguridad;2;D1;3;P3D-006;si;;core;7;;;SEC-007;Por hacer
+P3D-036;Servicio de auditoría con diferencias y enmascarado de datos sensibles;SEC;Seguridad;2;D1;3;P3D-035;si;;core;5;;;SEC-007;Por hacer
+P3D-037;Auditoría automática en los conjuntos de vistas de escritura;SEC;Seguridad;2;D1;3;P3D-036;si;;core;4;;;SEC-007;Por hacer
+P3D-038;Auditoría de acciones de negocio: estados, pagos y ajustes de stock;SEC;Seguridad;2;D1;3;P3D-037;si;;core;3;;;SEC-007;Por hacer
+P3D-039;Señales de autenticación y endpoints de consulta de auditoría;SEC;Seguridad;2;D1;2;P3D-038;si;;core;0;;;SEC-007;Por hacer
+P3D-040;Migrar inventario y finanzas a la base de empresa;DATA;Datos;2;D2;8;P3D-008;si;;core;7;;;C-04;Por hacer
+P3D-041;Migrar clientes, empleados, impresoras, configuración, calendario, archivos y avisos;DATA;Datos;2;D2;5;P3D-008;si;;core;7;;;C-04;Por hacer
+P3D-042;Resolver registros sin empresa y volver el campo obligatorio;DATA;Datos;2;D2;3;P3D-040 P3D-041;si;;core;6;;;C-04;Por hacer
+P3D-043;Numeración por empresa: consolidar en secuencias y migrar con número heredado;DATA;Datos;2;D2;8;P3D-042;;;flex;3;;;A-07;Por hacer
+P3D-044;Traductor de excepciones: error de validación devuelve 400;BACK;Backend;2;D2;2;;;;flex;0;;;A-03;Por hacer
+P3D-045;Pruebas de permisos por rol para cada conjunto de vistas;QA;Calidad;2;D3;3;P3D-032;si;;core;8;si;si;C-06;Por hacer
+P3D-046;Pantallas de clientes;FRONT;Frontend;2;D3;5;P3D-025;;;flex;0;;;;Por hacer
+P3D-047;Pantallas de presupuestos;FRONT;Frontend;2;D3;8;P3D-025;;;flex;0;;;;Por hacer
+P3D-048;Pantallas de pedidos;FRONT;Frontend;2;D3;8;P3D-025;;;flex;3;;;;Por hacer
+P3D-049;Diseño de producción e inventario;DIS;Diseño;2;DIS;8;P3D-024;;;flex;3;;;;Por hacer
+P3D-050;Confirmar los talleres validadores y cerrar el listado;ADM;Gestión;2;ADM;2;;;;core;9;si;si;R-07;Por hacer
+P3D-051;Definir región de alojamiento y política de retención;INFRA;Infraestructura;2;ADM;2;P3D-026;;;core;12;si;si;SEC-005;Por hacer
+P3D-052;Máquina de estados de pedido y de producción;BACK;Backend;3;D2;8;P3D-043;;;flex;2;;;A-08;Por hacer
+P3D-053;Alinear estados con la documentación y publicar los enumerados en el esquema;BACK;Backend;3;D2;3;P3D-052;;;flex;0;;;A-09;Por hacer
+P3D-054;Bloqueos de concurrencia en pagos y saldos con pruebas;BACK;Backend;3;D2;5;;;;flex;2;;;A-04;Por hacer
+P3D-055;Pruebas de carga con volumen sintético realista;QA;Calidad;3;D2;3;P3D-016;;;flex;0;;;A-06;Por hacer
+P3D-056;Alta de empresa desde el panel de operador;BACK;Backend;3;D1;3;P3D-031;;;core;10;si;si;L-03;Por hacer
+P3D-057;Modelos de plan, suscripción y contadores, midiendo sin bloquear;BACK;Backend;3;D1;5;P3D-031;;;core;11;;si;D-006;Por hacer
+P3D-058;Desplegar los entornos de prueba y de producción;INFRA;Infraestructura;3;D1;5;P3D-020 P3D-051;;;core;11;si;si;;Por hacer
+P3D-059;Copias de seguridad automáticas con restauración probada de verdad;INFRA;Infraestructura;3;D1;3;P3D-058;;si;hito;8;si;si;RNF-06;Por hacer
+P3D-060;Detección de errores en producción y alertas de caída;INFRA;Infraestructura;3;D1;2;P3D-058;;;flex;0;;;SEC-006;Por hacer
+P3D-061;Archivos con control de acceso y validación de subida;SEC;Seguridad;3;D1;5;P3D-058;si;;core;0;;;M-09;Por hacer
+P3D-062;Pantallas de producción;FRONT;Frontend;3;D3;8;P3D-048 P3D-049;;;flex;1;;;;Por hacer
+P3D-063;Pantallas de inventario;FRONT;Frontend;3;D3;8;P3D-048 P3D-049;;;flex;0;;;;Por hacer
+P3D-064;Sistema visual aplicado a las pantallas que no se rehacen;FRONT;Frontend;3;D3;3;P3D-022;;;flex;1;;;L-05;Por hacer
+P3D-065;Guía de primeros pasos para los validadores;DIS;Diseño;3;DIS;3;P3D-062;;;flex;0;;;;Por hacer
+P3D-066;Firma de confidencialidad y consentimiento con cada validador;LEG;Legal;3;ADM;3;P3D-027 P3D-028 P3D-029 P3D-050;;si;hito;8;si;si;D-010;Por hacer
+P3D-067;Alta de cuentas y sesión de apertura del programa;ADM;Gestión;3;ADM;2;P3D-056 P3D-066 P3D-019 P3D-045 P3D-059;;si;hito;7;si;si;H3;Por hacer
+P3D-068;Canal de soporte definido y comunicado;ADM;Gestión;3;ADM;2;;;;flex;0;;;R-11;Por hacer
+P3D-069;Motor de límites de volumen y de funciones con respuestas accionables;BACK;Backend;4;D1;8;P3D-057;;;core;8;;si;D-005;Por hacer
+P3D-070;Probar los límites con bloqueo activo en entorno de prueba;QA;Calidad;4;D1;3;P3D-069;;si;hito;3;;si;R-08;Por hacer
+P3D-071;Suscripción recurrente y webhooks con firma e idempotencia;BACK;Backend;4;D1;8;P3D-057;si;;core;4;;;;Por hacer
+P3D-072;Gestión de impago: aviso, suspensión en solo lectura, sin retener datos;BACK;Backend;4;D1;5;P3D-071;;;flex;0;;;;Por hacer
+P3D-073;Stock incremental con expresiones de base y bloqueos;DATA;Datos;4;D2;13;P3D-054;;si;hito;1;;;A-02;Por hacer
+P3D-074;Exportación completa de los datos de la empresa;BACK;Backend;4;D2;5;P3D-042;;;flex;0;;;RNF-08;Por hacer
+P3D-075;Corrección sobre el feedback de la validación;BACK;Backend;4;D2;8;P3D-067;;;flex;1;;;;Por hacer
+P3D-076;Pantalla de plan y consumo;FRONT;Frontend;4;D3;5;P3D-069;;;flex;3;;;;Por hacer
+P3D-077;Corrección de front sobre el feedback de la validación;FRONT;Frontend;4;D3;5;P3D-067;;;flex;0;;;;Por hacer
+P3D-078;Definir los precios de los tres planes con el consumo medido;ADM;Gestión;4;ADM;3;P3D-067;;;core;3;;si;R-10;Por hacer
+P3D-079;Condición fiscal y proveedor de comprobante electrónico;LEG;Legal;4;ADM;5;P3D-026;;si;hito;1;;si;LEG-001;Por hacer
+P3D-080;Términos, condiciones y política de privacidad;LEG;Legal;4;ADM;5;P3D-026;;si;hito;2;;si;R-09;Por hacer
+P3D-081;Activar los límites en producción;BACK;Backend;5;D1;3;P3D-070 P3D-078;;;core;2;;si;D-006;Por hacer
+P3D-082;Panel de operador con impersonación auditada y aviso al titular;SEC;Seguridad;5;D1;5;P3D-038 P3D-056;si;;core;1;;;C-05;Por hacer
+P3D-083;Métricas de negocio en el panel de operador;BACK;Backend;5;D1;3;P3D-082;;;flex;0;;;;Por hacer
+P3D-084;Saldos incrementales en finanzas;DATA;Datos;5;D2;5;P3D-073;;;flex;0;;;A-04;Por hacer
+P3D-085;Particionado de la tabla de auditoría;DATA;Datos;5;D2;3;P3D-035;;;flex;0;;;SEC-007;Por hacer
+P3D-086;Ajuste de rendimiento sobre datos reales;BACK;Backend;5;D2;3;P3D-075;;;flex;0;;;RNF-04;Por hacer
+P3D-087;Facturación y suscripción en la interfaz;FRONT;Frontend;5;D3;5;P3D-076 P3D-071;;;flex;2;;;;Por hacer
+P3D-088;Recorrido de alta comercial;FRONT;Frontend;5;D3;3;P3D-087;;;flex;1;;;;Por hacer
+P3D-089;Materiales de venta: capturas y video de demostración;DIS;Diseño;5;DIS;3;P3D-088;;;flex;0;;;;Por hacer
+P3D-090;Publicar los textos legales y registrar la aceptación;LEG;Legal;5;ADM;3;P3D-080;;si;hito;1;;si;RNF-07;Por hacer
+P3D-091;Alta y cobro de los primeros clientes;ADM;Gestión;5;ADM;3;P3D-081 P3D-090 P3D-079;;si;hito;0;;si;H5;Por hacer
+P3D-092;Agente local para integración con impresoras;BACK;Backend;Backlog;—;21;;;;flex;2;;;INT-001;Por hacer
+P3D-093;Controlador Moonraker con suscripción por websocket;BACK;Backend;Backlog;—;8;P3D-092;;;flex;0;;;INT-001;Por hacer
+P3D-094;Controlador Bambu por MQTT con lectura de multimaterial;BACK;Backend;Backlog;—;13;P3D-092;;;flex;0;;;INT-001;Por hacer
+P3D-095;Alta autoservicio y asistente de configuración inicial;BACK;Backend;Backlog;—;8;P3D-081;;;flex;0;;;L-03;Por hacer
+P3D-096;Segundo factor de autenticación;SEC;Seguridad;Backlog;—;5;P3D-031;si;;core;0;;;L-07;Por hacer
+P3D-097;Rediseño de las pantallas secundarias;FRONT;Frontend;Backlog;—;13;P3D-064;;;flex;0;;;L-05;Por hacer
+P3D-098;Capa de servicios en producción e inventario;BACK;Backend;Backlog;—;8;P3D-052;;;flex;0;;;M-10;Por hacer
+P3D-099;Corregir las 201 advertencias del esquema de la API;BACK;Backend;Backlog;—;5;;;;flex;0;;;M-11;Por hacer
+P3D-100;Vincular empleados con cuentas de usuario;DATA;Datos;Backlog;—;2;P3D-042;;;flex;0;;;M-06;Por hacer

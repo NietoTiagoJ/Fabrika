@@ -1,0 +1,34 @@
+erDiagram
+    Company ||--o{ Inventory : ""
+    Company ||--o{ Product : ""
+    Company ||--o{ Supplier : ""
+    Company ||--o{ ServiceCatalog : ""
+    Inventory ||--o{ InventoryMovement : "kardex"
+    Inventory ||--o{ InventoryReservation : ""
+    Inventory ||--o{ InventoryBatch : "lotes"
+    Inventory ||--o{ InventoryUsageLog : "vida útil"
+    Supplier  ||--o{ SupplierCatalogItem : ""
+    SupplierCatalogItem ||--o{ SupplierPriceHistory : ""
+    SupplierCatalogItem }o--|| Inventory : ""
+    Product ||--o{ ProductVariant : ""
+    Product ||--o{ ProductBOM : "receta"
+    Product ||--o{ ProductImage : ""
+    Product ||--o{ ProductFile : ""
+    ProductBOM ||--o{ ProductBOMItem : ""
+    ProductBOMItem }o--o| Inventory : "material"
+    ProductBOMItem }o--o| ServiceCatalog : "servicio"
+    Company ||--o{ ProductStock : ""
+    Company ||--o{ ProductBundle : ""
+    ProductBundle ||--o{ ProductBundleItem : ""
+
+    Inventory {
+        dec current_quantity "recalculado releyendo TODO el historial"
+        dec reserved_quantity "idem"
+        dec cost_per_unit
+    }
+    InventoryMovement {
+        enum movement_type "12 tipos - adjustment REINICIA el acumulado"
+        dec  quantity
+        dec  unit_cost_snapshot
+        string idempotency_key
+    }

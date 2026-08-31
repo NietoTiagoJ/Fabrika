@@ -7,7 +7,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-
+from rest_framework.exceptions import PermissionDenied
 from .models import Client, ClientContact
 from .serializers import (
     ClientSerializer,
@@ -42,7 +42,14 @@ class ClientViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_company(self):
-        return self.request.user.company
+        company = getattr(self.request.user, "company", None)
+
+        if not company:
+            raise PermissionDenied(
+                "Tu usuario no tiene una empresa asignada."
+            )
+
+        return company
 
     def get_queryset(self):
         user = self.request.user

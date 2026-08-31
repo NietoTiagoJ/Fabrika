@@ -1,0 +1,17 @@
+stateDiagram-v2
+    [*] --> trialing : alta, 14 días
+    trialing --> active : carga medio de pago
+    trialing --> cancelled : vence sin convertir
+    active --> past_due : falla el cobro
+    past_due --> active : cobro recuperado
+    past_due --> suspended : día 10 sin pago
+    suspended --> active : regulariza
+    suspended --> cancelled : día 70
+    active --> cancelled : baja voluntaria
+    cancelled --> [*]
+
+    note right of suspended
+        Solo lectura. Los datos siguen
+        intactos y exportables.
+        Nunca se retienen como rehén.
+    end note

@@ -256,6 +256,7 @@ class FinancialMovementViewSet(CompanyQuerysetMixin, viewsets.ModelViewSet):
                 "order_payment",
                 "cost",
                 "employee_cost",
+                "commercial_contact",
                 "inventory_item",
                 "inventory_movement",
                 "reserve_fund",
@@ -264,6 +265,8 @@ class FinancialMovementViewSet(CompanyQuerysetMixin, viewsets.ModelViewSet):
             )
         )
 
+
+        commercial_contact = self.request.query_params.get("commercial_contact")
         movement_type = self.request.query_params.get("movement_type")
         status_param = self.request.query_params.get("status")
         origin = self.request.query_params.get("origin")
@@ -275,6 +278,10 @@ class FinancialMovementViewSet(CompanyQuerysetMixin, viewsets.ModelViewSet):
         end_date = self.request.query_params.get("end_date")
         search = self.request.query_params.get("search")
         overdue = self.request.query_params.get("overdue")
+
+
+        if commercial_contact:
+            queryset = queryset.filter(commercial_contact_id=commercial_contact)
 
         if movement_type:
             queryset = queryset.filter(movement_type=movement_type)
@@ -317,7 +324,10 @@ class FinancialMovementViewSet(CompanyQuerysetMixin, viewsets.ModelViewSet):
                 Q(description__icontains=search) |
                 Q(notes__icontains=search) |
                 Q(reference_number__icontains=search) |
+                Q(commercial_contact__name__icontains=search) |
+                Q(commercial_contact__trade_name__icontains=search) |                
                 Q(receipt_number__icontains=search)
+                
             )
 
         return queryset

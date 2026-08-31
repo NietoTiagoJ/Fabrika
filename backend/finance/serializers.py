@@ -246,6 +246,8 @@ class FinancialMovementSerializer(CompanyScopedModelSerializer):
         read_only=True,
     )
 
+    commercial_contact_display = serializers.SerializerMethodField()
+
     destination_account_name = serializers.CharField(
         source="destination_account.name",
         read_only=True,
@@ -320,7 +322,12 @@ class FinancialMovementSerializer(CompanyScopedModelSerializer):
         if not obj.order:
             return None
         return str(obj.order)
-
+    
+    def get_commercial_contact_display(self, obj):
+        if not obj.commercial_contact:
+            return None
+        return str(obj.commercial_contact)
+    
     def get_cost_display(self, obj):
         if not obj.cost:
             return None
@@ -332,6 +339,12 @@ class FinancialMovementSerializer(CompanyScopedModelSerializer):
         return str(obj.employee_cost)
 
     def validate(self, attrs):
+
+        commercial_contact = attrs.get(
+            "commercial_contact",
+            getattr(self.instance, "commercial_contact", None),
+        )        
+
         account = attrs.get(
             "account",
             getattr(self.instance, "account", None),
@@ -407,7 +420,8 @@ class FinancialMovementSerializer(CompanyScopedModelSerializer):
         self.validate_company_relation(inventory_movement, "inventory_movement")
         self.validate_company_relation(reserve_fund, "reserve_fund")
         self.validate_company_relation(profit_distribution, "profit_distribution")
-
+        self.validate_company_relation(commercial_contact, "commercial_contact")
+        
         if movement_type == "transfer":
             if not destination_account:
                 raise serializers.ValidationError({
@@ -475,6 +489,9 @@ class FinancialMovementListSerializer(FinancialMovementSerializer):
             "order_display",
             "is_overdue",
             "created_at",
+            "commercial_contact_display",   
+            "commercial_contact",
+            "commercial_contact_display",                     
         )
 
 

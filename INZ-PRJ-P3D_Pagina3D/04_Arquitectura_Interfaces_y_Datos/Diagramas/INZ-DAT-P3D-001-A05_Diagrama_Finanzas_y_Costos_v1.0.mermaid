@@ -1,0 +1,28 @@
+erDiagram
+    Company ||--o{ FinancialAccount : ""
+    Company ||--o{ FinancialMovement : ""
+    Company ||--o{ FinancialPeriod : ""
+    Company ||--o{ FinancialCategory : ""
+    Company ||--o{ PaymentMethod : ""
+    Company ||--o{ ReserveFund : ""
+    Company ||--o{ Cost : ""
+    Company ||--o{ EmployeeCost : ""
+    Company ||--o{ ProfitDistribution : ""
+    FinancialAccount ||--o{ FinancialMovement : "saldo"
+    FinancialCategory ||--o{ FinancialMovement : ""
+    ReserveFund ||--o{ ReserveFundTransaction : ""
+    Cost ||--o| FinancialMovement : "sincroniza"
+    EmployeeCost ||--o| FinancialMovement : "sincroniza"
+    OrderPayment ||--o| FinancialMovement : "sincroniza"
+    Employee ||--o{ EmployeeCost : ""
+    CommercialContact ||--o{ FinancialMovement : ""
+
+    FinancialMovement {
+        enum movement_type "income/expense/transfer/adjustment"
+        enum status "pending/completed/cancelled/failed"
+        enum origin "10 orígenes"
+        dec  amount
+    }
+    FinancialAccount {
+        dec current_balance "recalculado por agregación, sin bloqueo"
+    }

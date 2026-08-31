@@ -1,0 +1,50 @@
+erDiagram
+    Company ||--o{ Membership : "tiene"
+    User    ||--o{ Membership : "pertenece a"
+    Company ||--|| CompanySettings : "configura"
+    Company ||--|| Subscription : "suscribe"
+    Plan    ||--o{ Subscription : "define"
+    Subscription ||--o{ Invoice : "factura"
+    Company ||--o{ UsageCounter : "consume"
+    Company ||--o{ AuditLog : "registra"
+    User    ||--o{ AuditLog : "ejecuta"
+    Company ||--o{ Sequence : "numera"
+    Company ||--o{ Invitation : "invita"
+
+    Company {
+        string name
+        bool   active
+        string slug "NUEVO"
+        string status "NUEVO trial/active/suspended"
+    }
+    Membership {
+        int  user_id "NUEVO"
+        int  company_id "NUEVO"
+        enum role "NUEVO owner/admin/finance/sales/production/operator/viewer"
+        bool is_active "NUEVO"
+    }
+    Plan {
+        string code "NUEVO"
+        int    max_users "NUEVO"
+        int    max_orders_per_month "NUEVO"
+        int    max_storage_mb "NUEVO"
+        json   features "NUEVO"
+    }
+    Subscription {
+        enum   status "NUEVO trialing/active/past_due/suspended/cancelled"
+        date   trial_ends_at "NUEVO"
+        date   current_period_end "NUEVO"
+        string external_subscription_id "NUEVO"
+    }
+    UsageCounter {
+        string period "NUEVO YYYY-MM"
+        int    orders_created "NUEVO"
+        int    active_users "NUEVO"
+        bigint storage_bytes "NUEVO"
+    }
+    AuditLog {
+        string action "NUEVO"
+        string object_type "NUEVO"
+        json   changes "NUEVO"
+        inet   ip_address "NUEVO"
+    }

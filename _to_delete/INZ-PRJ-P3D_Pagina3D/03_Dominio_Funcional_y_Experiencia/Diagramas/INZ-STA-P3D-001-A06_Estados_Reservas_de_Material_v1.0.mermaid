@@ -1,0 +1,16 @@
+stateDiagram-v2
+    [*] --> active : reservar
+    active --> partially_consumed : consumo parcial
+    partially_consumed --> consumed : consumo total
+    active --> consumed
+    active --> released : liberar
+    partially_consumed --> released : liberar el resto
+    active --> cancelled
+    consumed --> [*]
+    released --> [*]
+    cancelled --> [*]
+
+    note right of active
+        consumed + released nunca puede
+        superar reserved_quantity
+    end note
